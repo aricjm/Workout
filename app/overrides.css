@@ -1,0 +1,20 @@
+/* Fine-grained controls added to the workout logger. */
+.generated-panel{margin-top:12px;padding:16px}
+.generated-exercises{display:grid;gap:0;margin-top:12px}
+.generated-exercises>div{display:grid;grid-template-columns:32px minmax(0,1fr) minmax(100px,.8fr) 70px;align-items:center;gap:9px;min-height:37px;border-top:1px solid #2b2e28;color:#afb2a8;font-size:9px}
+.generated-exercises strong{color:#dedfd8;font-size:9px;font-weight:550}
+.generated-index{color:var(--lime);font:9px var(--mono)}
+.history-empty,.recent-empty{padding:16px 0;color:#96998e;font-size:9px}
+.weight-adjust .weight-save{display:flex;align-items:center;gap:4px;min-width:auto;padding:0 8px;border-color:var(--lime-border);background:var(--lime-soft);color:var(--lime);font-size:9px;font-weight:600;cursor:pointer}
+.session-exercise{gap:7px}
+.session-ex-info{flex:1 1 140px}
+.session-field{display:grid;justify-items:center;gap:3px;color:#868a80;font:7px var(--mono)}
+.session-field>input{width:43px;height:27px;padding:0 3px;border:1px solid #373a32;border-radius:3px;background:#11130f;color:#e5e7dd;text-align:center;font:10px var(--mono);-moz-appearance:textfield}
+.session-field>input::-webkit-outer-spin-button,.session-field>input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+.session-field>input:focus{border-color:#839657;outline:none}
+.run-logger{display:flex;align-items:flex-end;gap:9px;margin:13px 17px 0;padding:11px;border:1px solid #364355;border-radius:4px;background:#1c2229}
+.run-logger>label{display:grid;gap:5px;color:#9eabb8;font:7px var(--mono);letter-spacing:.6px}
+.run-logger>label>input{width:100px;height:29px;padding:0 7px;border:1px solid #3c4954;border-radius:3px;background:#13181c;color:#e7ebed;font:10px var(--mono)}
+.run-logger>label>input:focus{border-color:#86adcf;outline:none}
+.run-logger>span{flex:1;padding-bottom:6px;color:#a3acb3;font-size:8px;line-height:1.5}
+@media(max-width:760px){.session-exercise{gap:5px}.session-ex-info{flex-basis:100%;order:0}.session-number{order:-1}.session-field{margin:4px 0}.session-field>input{width:38px;height:25px}.run-logger{flex-wrap:wrap;align-items:center}.run-logger>label{flex:1}.run-logger>label>input{width:100%}.run-logger>span{flex-basis:100%;padding:0}.generated-exercises>div{grid-template-columns:24px minmax(0,1fr) 65px;gap:6px;font-size:8px}.generated-exercises>div>span:nth-last-child(2){display:none}.generated-exercises strong{font-size:8px}.weight-adjust{flex-wrap:wrap}.weight-adjust>span{flex:1}}

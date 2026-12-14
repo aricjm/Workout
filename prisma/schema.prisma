@@ -1,0 +1,50 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Workout {
+  id             String          @id @default(cuid())
+  name           String
+  type           String          @default("strength")
+  durationMins   Int
+  distanceMiles  Float?
+  paceMinutesPerMile Float?
+  notes          String?
+  completedAt    DateTime        @default(now())
+  exercises      WorkoutExercise[]
+  createdAt      DateTime        @default(now())
+}
+
+model WorkoutExercise {
+  id          String    @id @default(cuid())
+  workoutId   String
+  workout     Workout   @relation(fields: [workoutId], references: [id], onDelete: Cascade)
+  name        String
+  sets        Int       @default(3)
+  reps        Int       @default(10)
+  weightLbs   Float     @default(0)
+  restSeconds Int       @default(90)
+  order       Int       @default(0)
+}
+
+model BodyMeasurement {
+  id          String   @id @default(cuid())
+  weightLbs   Float
+  bodyFatPct  Float?
+  recordedAt  DateTime @default(now())
+
+}
+
+model Equipment {
+  id          String   @id @default(cuid())
+  name        String
+  category    String   @default("strength")
+  details     String?
+  isCustom    Boolean  @default(false)
+  createdAt   DateTime @default(now())
+}
