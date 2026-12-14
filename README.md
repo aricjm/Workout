@@ -24,6 +24,8 @@ Open `http://localhost:3000`. Workout logs, equipment edits, and weigh-ins save 
 4. Run `npm run dev`, or import this project into Vercel and add the same `DATABASE_URL` environment variable for **Production, Preview, and Development**. Redeploy after adding the variable.
 5. On iPhone/iPad, open the deployed site in Safari and use **Share → Add to Home Screen**.
 
+Exercise video demos use YouTube Data API v3 to find embeddable videos for library movements without a curated video. Set a private `YOUTUBE_API_KEY` environment variable locally and in the deployment environment to enable lookup. Keep the key server-side (do not prefix it with `NEXT_PUBLIC_`) and restrict the key to the YouTube Data API. Featured exercises with curated video IDs do not require this key. Without it, the app links to a YouTube search for the selected exercise.
+
 The database APIs save workouts (including exercise set/repetition/weight/rest data and optional run distance/pace) and daily weight measurements. The UI merges database history with local logs when the API is available. Equipment inventory and individual preferences currently stay in the browser's local storage; adding account-based cloud sync requires an authentication provider.
 
 ## Commands
