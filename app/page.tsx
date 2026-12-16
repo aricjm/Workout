@@ -17,6 +17,7 @@ type Log = { name: string; type: "Strength" | "Run"; date: string; duration: num
 type Measurement = { date: string; weight: number };
 type RunStreakData = { current: number; record: number; totalMiles: number; lastRunDate: string };
 type WeeklyStreakSummary = { current: number; record: number; thisWeekCount: number; target: number };
+type ExerciseEdit = { name?: string; tip?: string; equipment?: string; equipmentOptions?: string[] };
 type EquipmentItem = { name: string; detail: string; icon: string; custom?: boolean; sharedWeightSet?: boolean };
 type SavedCustomSession = { id: string; name: string; exercises: Exercise[] };
 type Tab = "Overview" | "Workouts" | "Library" | "Progress" | "Equipment";
@@ -54,6 +55,25 @@ const exercises: Exercise[] = [...featuredExercises, ...additionalExercises].fil
   all.findIndex((candidate) => candidate.name === exercise.name && candidate.group === exercise.group) === index,
 );
 const libraryEquipmentOptions = ["Barbell", "Curl bar", "Dumbbells", "Bench", "Dip / ab station", "Resistance bands", "BOSU", "Foam roller", "Bodyweight", "Treadmill", "Squat rack"];
+
+function equipmentMatchesOption(equipment: string, option: string) {
+  const value = equipment.toLowerCase();
+  if (option === "Barbell") return value.includes("barbell");
+  if (option === "Curl bar") return value.includes("curl bar") || value.includes("curl-bar") || value.includes("ez-bar");
+  if (option === "Dumbbells") return value.includes("dumbbell");
+  if (option === "Bench") return value.includes("bench");
+  if (option === "Dip / ab station") return value.includes("dip") || value.includes("ab station");
+  if (option === "Resistance bands") return value.includes("band");
+  if (option === "BOSU") return value.includes("bosu");
+  if (option === "Foam roller") return value.includes("foam roller");
+  if (option === "Bodyweight") return value.includes("bodyweight");
+  if (option === "Treadmill") return value.includes("treadmill");
+  return option === "Squat rack" && value.includes("rack");
+}
+
+function getExerciseEquipmentOptions(exercise: Exercise) {
+  return libraryEquipmentOptions.filter((option) => equipmentMatchesOption(exercise.equipment, option));
+}
 
 function groupExercisesBySharedImplement(list: Exercise[]) {
   const groups = new Map<string, Exercise[]>();
@@ -158,7 +178,7 @@ function updateRunStreak(runStreak: RunStreakData, distance: number, runDate: st
   };
 }
 
-function buildWeeklyStreakSummaries(logs: Log[], exerciseEdits: Record<string, Partial<Pick<Exercise, "name" | "tip">>>) {
+function buildWeeklyStreakSummaries(logs: Log[], exerciseEdits: Record<string, ExerciseEdit>) {
   const liftingDays = new Map<string, Set<string>>();
   const bodyPartLifts = new Map<string, Map<string, Set<string>>>(bodyPartGroups.map((group) => [group, new Map()]));
   const thisWeek = weekStartKey(localDateKey());
@@ -190,7 +210,7 @@ function buildWeeklyStreakSummaries(logs: Log[], exerciseEdits: Record<string, P
   return { lifting, bodyParts };
 }
 
-function StreakTracker({ logs, runStreak, exerciseEdits }: { logs: Log[]; runStreak: RunStreakData; exerciseEdits: Record<string, Partial<Pick<Exercise, "name" | "tip">>> }) {
+function StreakTracker({ logs, runStreak, exerciseEdits }: { logs: Log[]; runStreak: RunStreakData; exerciseEdits: Record<string, ExerciseEdit> }) {
   const weekly = buildWeeklyStreakSummaries(logs, exerciseEdits);
   const currentRun = activeRunStreak(runStreak);
   const bodyPartIcons: Record<string, string> = {
@@ -361,10 +381,11 @@ export default function Home() {
   const [selectedExercise, setSelectedExercise] = useState<Exercise | null>(null);
   const [selectedExerciseKey, setSelectedExerciseKey] = useState("");
   const [selectedExerciseBaseName, setSelectedExerciseBaseName] = useState("");
-  const [exerciseEdits, setExerciseEdits] = useState<Record<string, Partial<Pick<Exercise, "name" | "tip">>>>({});
+  const [exerciseEdits, setExerciseEdits] = useState<Record<string, ExerciseEdit>>({});
   const [isEditingExercise, setIsEditingExercise] = useState(false);
   const [exerciseNameDraft, setExerciseNameDraft] = useState("");
   const [exerciseTipDraft, setExerciseTipDraft] = useState("");
+  const [exerciseEquipmentDraft, setExerciseEquipmentDraft] = useState<string[]>([]);
   const [routine, setRoutine] = useState<Exercise[]>([]);
   const [generatedRoutine, setGeneratedRoutine] = useState<Exercise[]>([]);
   const [customSessions, setCustomSessions] = useState<SavedCustomSession[]>([]);
@@ -404,7 +425,7 @@ export default function Home() {
       setBodyWeight(getLocal(storageKeys.weight, savedMeasurements.at(-1)?.weight ?? 225));
       setCustomSessions(getLocal<SavedCustomSession[]>(storageKeys.customSessions, []));
       setSavedExerciseVideos(getLocal<Record<string, ExerciseVideo>>(storageKeys.exerciseVideos, {}));
-      setExerciseEdits(getLocal<Record<string, Partial<Pick<Exercise, "name" | "tip">>>>(storageKeys.exerciseEdits, {}));
+      setExerciseEdits(getLocal<Record<string, ExerciseEdit>>(storageKeys.exerciseEdits, {}));
       setHydrated(true);
     });
     fetch("/api/workouts").then(async (response) => {
@@ -476,25 +497,19 @@ export default function Home() {
   const muscleGroups = ["All exercises", "Abs & Core", "Back", "Biceps", "Chest", "Forearms & Grip", "Glutes", "Shoulders", "Triceps", "Upper Leg", "Lower Leg", "Cardio & Conditioning"];
   const libraryExercises = useMemo(() => exercises.map((base) => ({
     base,
-    exercise: { ...base, ...exerciseEdits[exerciseKey(base)] },
+    exercise: {
+      ...base,
+      ...exerciseEdits[exerciseKey(base)],
+      equipment: exerciseEdits[exerciseKey(base)]?.equipmentOptions?.join(" + ") ?? exerciseEdits[exerciseKey(base)]?.equipment ?? base.equipment,
+    },
   })), [exerciseEdits]);
-  const filteredExercises = useMemo(() => libraryExercises.filter(({ exercise }) =>
+  const filteredExercises = useMemo(() => libraryExercises.filter(({ exercise, base }) =>
     (activeMuscle === "All exercises" || exercise.group === activeMuscle) &&
     (!activeEquipment.length || activeEquipment.some((item) => {
-      const equipment = exercise.equipment.toLowerCase();
-      if (item === "Barbell") return equipment.includes("barbell");
-      if (item === "Curl bar") return equipment.includes("curl bar") || equipment.includes("curl-bar") || equipment.includes("ez-bar");
-      if (item === "Dumbbells") return equipment.includes("dumbbell");
-      if (item === "Bench") return equipment.includes("bench");
-      if (item === "Dip / ab station") return equipment.includes("dip") || equipment.includes("ab station");
-      if (item === "Resistance bands") return equipment.includes("band");
-      if (item === "BOSU") return equipment.includes("bosu");
-      if (item === "Foam roller") return equipment.includes("foam roller");
-      if (item === "Bodyweight") return equipment.includes("bodyweight");
-      if (item === "Treadmill") return equipment.includes("treadmill");
-      return item === "Squat rack" && equipment.includes("rack");
+      const equipmentOptions = exerciseEdits[exerciseKey(base)]?.equipmentOptions ?? getExerciseEquipmentOptions(base);
+      return equipmentOptions.includes(item) || equipmentMatchesOption(exercise.equipment, item);
     })) &&
-    `${exercise.name} ${exercise.muscle} ${exercise.equipment}`.toLowerCase().includes(query.toLowerCase())), [libraryExercises, activeMuscle, activeEquipment, query]);
+    `${exercise.name} ${exercise.muscle} ${exercise.equipment}`.toLowerCase().includes(query.toLowerCase())), [libraryExercises, exerciseEdits, activeMuscle, activeEquipment, query]);
   const latestLogs = useMemo(() => [...logs].sort((a, b) => b.date.localeCompare(a.date)), [logs]);
   const exerciseProgress = useMemo<ExerciseProgressMovement[]>(() => {
     const byExercise = new Map<string, ExerciseProgressEntry[]>();
@@ -595,12 +610,14 @@ export default function Home() {
 
   function openExerciseDetails(baseExercise: Exercise) {
     const key = exerciseKey(baseExercise);
-    const exercise = { ...baseExercise, ...exerciseEdits[key] };
+    const edit = exerciseEdits[key];
+    const exercise = { ...baseExercise, ...edit, equipment: edit?.equipmentOptions?.join(" + ") ?? edit?.equipment ?? baseExercise.equipment };
     setSelectedExercise(exercise);
     setSelectedExerciseKey(key);
     setSelectedExerciseBaseName(baseExercise.name);
     setExerciseNameDraft(exercise.name);
     setExerciseTipDraft(exercise.tip);
+    setExerciseEquipmentDraft(exerciseEdits[key]?.equipmentOptions ?? getExerciseEquipmentOptions(baseExercise));
     setIsEditingExercise(false);
   }
 
@@ -608,8 +625,10 @@ export default function Home() {
     if (!selectedExercise || !selectedExerciseKey) return;
     const name = exerciseNameDraft.trim();
     if (!name) return;
-    const updated = { ...selectedExercise, name, tip: exerciseTipDraft.trim() };
-    setExerciseEdits((current) => ({ ...current, [selectedExerciseKey]: { ...current[selectedExerciseKey], name, tip: updated.tip } }));
+    const equipmentOptions = libraryEquipmentOptions.filter((option) => exerciseEquipmentDraft.includes(option));
+    if (!equipmentOptions.length) return;
+    const updated = { ...selectedExercise, name, tip: exerciseTipDraft.trim(), equipment: equipmentOptions.join(" + ") };
+    setExerciseEdits((current) => ({ ...current, [selectedExerciseKey]: { ...current[selectedExerciseKey], name, tip: updated.tip, equipmentOptions } }));
     setSelectedExercise(updated);
     setIsEditingExercise(false);
     setNotice("Exercise details saved on this device.");
@@ -619,6 +638,7 @@ export default function Home() {
     if (!selectedExercise) return;
     setExerciseNameDraft(selectedExercise.name);
     setExerciseTipDraft(selectedExercise.tip);
+    setExerciseEquipmentDraft(selectedExerciseKey ? exerciseEdits[selectedExerciseKey]?.equipmentOptions ?? getExerciseEquipmentOptions(selectedExercise) : getExerciseEquipmentOptions(selectedExercise));
     setIsEditingExercise(false);
   }
 
@@ -683,7 +703,7 @@ export default function Home() {
 
     {isWorkoutOpen && <div className="modal-backdrop" role="presentation"><section className="workout-modal" role="dialog" aria-modal="true" aria-label="Active workout"><header className="modal-header"><div><span className="eyebrow muted">YOUR SESSION · {workoutMinutes} MIN TARGET</span><h2>{workoutName}</h2></div><button className="icon-button" aria-label="Close workout" onClick={() => { setWorkoutOpen(false); setTimerRunning(false); }}><X size={20} /></button></header>{/run|cardio|walk|treadmill|jog|sprint/i.test(workoutName) && <div className="run-logger"><label><span>DISTANCE · MILES</span><input type="number" min="0" step="0.1" placeholder="e.g. 2.5" value={runDistance || ""} onChange={(event) => setRunDistance(Math.max(0, Number(event.target.value) || 0))} /></label><label><span>PACE · MIN/MI</span><input type="number" min="0" step="0.1" placeholder="optional" value={runPace || ""} onChange={(event) => setRunPace(Math.max(0, Number(event.target.value) || 0))} /></label><span>Easy, conversational effort is a great place to start.</span></div>}<div className="active-timer"><div className="timer-readout"><span className="eyebrow muted">REST TIMER</span><strong className={timerSeconds === 0 ? "timer-ready" : ""}>{formatTime(timerSeconds)}</strong><span>{timerSeconds === 0 ? "READY WHEN YOU ARE" : "TAKE YOUR TIME. BREATHE."}</span></div><div className="timer-controls"><button className="timer-adjust" onClick={() => setTimerSeconds((value) => value + 15)}>+15s</button><button className="timer-start" onClick={() => { if (timerSeconds === 0) setTimerSeconds(sessionRest); setTimerRunning((value) => !value); }}>{timerRunning ? <Pause size={17} fill="currentColor" /> : <Play size={17} fill="currentColor" />}{timerRunning ? "Pause" : timerSeconds ? "Resume" : "Start rest"}</button><button className="timer-reset" aria-label="Reset timer" onClick={() => { setTimerSeconds(0); setTimerRunning(false); }}><RotateCcw size={16} /></button></div><div className="rest-presets">REST BETWEEN SETS <div>{[60, 90, 120].map((seconds) => <button key={seconds} onClick={() => { setSessionRest(seconds); setTimerSeconds(seconds); setTimerRunning(false); }} className={sessionRest === seconds ? "selected" : ""}>{seconds / 60}:00</button>)}</div></div></div><div className="session-list-heading"><span>YOUR MOVEMENTS · LOG EACH SET</span><span>{routine.length} exercises</span></div><div className="session-exercises">{routine.map((exercise, index) => <div className="session-exercise" key={exercise.name}><span className={`session-number ${completedSets[index] >= exercise.sets ? "completed" : ""}`}>{completedSets[index] >= exercise.sets ? <Check size={14} /> : String(index + 1).padStart(2, "0")}</span><div className="session-ex-info"><strong>{exercise.name}</strong><span>{exercise.equipment} · {exercise.rest}s rest</span></div><label className="session-field"><span>SETS</span><input aria-label={`${exercise.name} number of sets`} type="number" min="1" max="12" value={exercise.sets} onChange={(event) => updateRoutineExercise(index, { sets: Math.max(1, Number(event.target.value) || 1) })} /></label><label className="session-field"><span>REPS</span><input aria-label={`${exercise.name} reps per set`} type="number" min="1" max="100" value={Number.parseInt(String(exercise.reps), 10) || 10} onChange={(event) => updateRoutineExercise(index, { reps: String(Math.max(1, Number(event.target.value) || 1)) })} /></label><label className="session-field"><span>LB - 2.5</span><input aria-label={`${exercise.name} weight in pounds, in 2.5 pound increments`} type="number" min="0" max="500" step="2.5" value={exercise.weight ?? 0} onChange={(event) => { const weight = Math.max(0, Number(event.target.value) || 0); updateRoutineExercise(index, { weight: Math.round(weight / 2.5) * 2.5 }); }} /></label><button className="set-done" aria-label={`Complete next set of ${exercise.name}`} disabled={completedSets[index] >= exercise.sets} onClick={() => { setCompletedSets((current) => current.map((count, itemIndex) => itemIndex === index ? count + 1 : count)); setSessionRest(exercise.rest || 90); setTimerSeconds(exercise.rest || 90); setTimerRunning(true); }}>{completedSets[index] >= exercise.sets ? <Check size={15} /> : <Plus size={15} />}</button></div>)}</div><div className="modal-bottom"><span><Timer size={14} /> SESSION ELAPSED <b>{formatTime(elapsed)}</b></span><button className="button button-primary" onClick={finishWorkout}>Finish workout <Check size={15} /></button></div></section></div>}
 
-    {selectedExercise && <div className="modal-backdrop" role="presentation" onClick={(event) => { if (event.target === event.currentTarget) { setSelectedExercise(null); setIsEditingExercise(false); } }}><section className="exercise-modal" role="dialog" aria-modal="true" aria-label={selectedExercise.name}><button className="exercise-modal-close icon-button" aria-label="Close exercise details" onClick={() => setSelectedExercise(null)}><X size={19} /></button><MovementVideo key={selectedExerciseBaseName} exercise={selectedExercise} lookupName={selectedExerciseBaseName} savedVideo={savedExerciseVideos[selectedExerciseBaseName]} onSaveVideo={(video) => setSavedExerciseVideos((current) => ({ ...current, [selectedExerciseBaseName]: video }))} /><div className="exercise-modal-copy"><span className="eyebrow muted">{selectedExercise.group.toUpperCase()} · {selectedExercise.muscle.toUpperCase()}</span><div className="exercise-title-row"><h2>{selectedExercise.name}</h2><button className="exercise-edit-toggle" onClick={() => setIsEditingExercise((editing) => !editing)}><Settings2 size={14} /> {isEditingExercise ? "Close editor" : "Edit details"}</button></div><div className="detail-chips"><span><Dumbbell size={14} /> {selectedExercise.equipment}</span><span><Activity size={14} /> {selectedExercise.sets} × {selectedExercise.reps}</span>{selectedExercise.rest > 0 && <span><Timer size={14} /> {selectedExercise.rest}s rest</span>}</div>{isEditingExercise ? <div className="exercise-edit-form"><label className="form-label">EXERCISE NAME<input autoFocus maxLength={100} value={exerciseNameDraft} onChange={(event) => setExerciseNameDraft(event.target.value)} /></label><label className="form-label">A FEW CUES TO GET STARTED<textarea maxLength={1000} rows={4} value={exerciseTipDraft} onChange={(event) => setExerciseTipDraft(event.target.value)} /></label><div className="exercise-edit-actions"><button className="button button-outline" onClick={cancelExerciseEdit}>Cancel</button><button className="button button-primary" onClick={saveExerciseEdit} disabled={!exerciseNameDraft.trim()}><Check size={15} /> Save changes</button></div></div> : <div className="how-to"><span className="eyebrow muted">A FEW CUES TO GET STARTED</span><p>{selectedExercise.tip || "No cues added yet."}</p><span className="safety-note"><ShieldCheck size={15} /> Start light and use a comfortable range of motion.</span></div>}<button className="button button-primary full-button" onClick={() => { const exercise = selectedExercise; setSelectedExercise(null); openWorkout([exercise], exercise.name); }}>Add to a workout <Plus size={15} /></button></div></section></div>}
+    {selectedExercise && <div className="modal-backdrop" role="presentation" onClick={(event) => { if (event.target === event.currentTarget) { setSelectedExercise(null); setIsEditingExercise(false); } }}><section className="exercise-modal" role="dialog" aria-modal="true" aria-label={selectedExercise.name}><button className="exercise-modal-close icon-button" aria-label="Close exercise details" onClick={() => setSelectedExercise(null)}><X size={19} /></button><MovementVideo key={selectedExerciseBaseName} exercise={selectedExercise} lookupName={selectedExerciseBaseName} savedVideo={savedExerciseVideos[selectedExerciseBaseName]} onSaveVideo={(video) => setSavedExerciseVideos((current) => ({ ...current, [selectedExerciseBaseName]: video }))} /><div className="exercise-modal-copy"><span className="eyebrow muted">{selectedExercise.group.toUpperCase()} · {selectedExercise.muscle.toUpperCase()}</span><div className="exercise-title-row"><h2>{selectedExercise.name}</h2><button className="exercise-edit-toggle" onClick={() => setIsEditingExercise((editing) => !editing)}><Settings2 size={14} /> {isEditingExercise ? "Close editor" : "Edit details"}</button></div><div className="detail-chips"><span><Dumbbell size={14} /> {selectedExercise.equipment}</span><span><Activity size={14} /> {selectedExercise.sets} × {selectedExercise.reps}</span>{selectedExercise.rest > 0 && <span><Timer size={14} /> {selectedExercise.rest}s rest</span>}</div>{isEditingExercise ? <div className="exercise-edit-form"><label className="form-label">EXERCISE NAME<input autoFocus maxLength={100} value={exerciseNameDraft} onChange={(event) => setExerciseNameDraft(event.target.value)} /></label><fieldset className="exercise-equipment-field"><legend>NEEDED EQUIPMENT <span>Select all that work for this lift</span></legend><div className="exercise-equipment-options">{libraryEquipmentOptions.map((option) => <button key={option} type="button" aria-pressed={exerciseEquipmentDraft.includes(option)} className={exerciseEquipmentDraft.includes(option) ? "selected" : ""} onClick={() => setExerciseEquipmentDraft((current) => current.includes(option) ? current.filter((item) => item !== option) : [...current, option])}>{exerciseEquipmentDraft.includes(option) && <Check size={12} />}{option}</button>)}</div>{exerciseEquipmentDraft.length === 0 && <small className="exercise-equipment-error">Select at least one equipment option.</small>}</fieldset><label className="form-label">A FEW CUES TO GET STARTED<textarea maxLength={1000} rows={4} value={exerciseTipDraft} onChange={(event) => setExerciseTipDraft(event.target.value)} /></label><div className="exercise-edit-actions"><button className="button button-outline" onClick={cancelExerciseEdit}>Cancel</button><button className="button button-primary" onClick={saveExerciseEdit} disabled={!exerciseNameDraft.trim() || !exerciseEquipmentDraft.length}><Check size={15} /> Save changes</button></div></div> : <div className="how-to"><span className="eyebrow muted">A FEW CUES TO GET STARTED</span><p>{selectedExercise.tip || "No cues added yet."}</p><span className="safety-note"><ShieldCheck size={15} /> Start light and use a comfortable range of motion.</span></div>}<button className="button button-primary full-button" onClick={() => { const exercise = selectedExercise; setSelectedExercise(null); openWorkout([exercise], exercise.name); }}>Add to a workout <Plus size={15} /></button></div></section></div>}
 
     {equipmentModal && <div className="modal-backdrop" role="presentation" onClick={(event) => { if (event.target === event.currentTarget) setEquipmentModal(false); }}><section className="small-modal" role="dialog" aria-modal="true" aria-label="Add equipment"><div className="small-modal-head"><span className="eyebrow muted">EXPAND YOUR HOME GYM</span><button className="icon-button" aria-label="Close" onClick={() => setEquipmentModal(false)}><X size={19} /></button></div><h2>Add your equipment.</h2><p>Add the gear you have. Your updated setup is saved on this device.</p><label className="form-label">EQUIPMENT NAME<input autoFocus value={newEquipment.name} onChange={(event) => setNewEquipment((item) => ({ ...item, name: event.target.value }))} placeholder="e.g. Kettlebell" /></label><label className="form-label">DETAILS <span>OPTIONAL</span><input value={newEquipment.detail} onChange={(event) => setNewEquipment((item) => ({ ...item, detail: event.target.value }))} placeholder="e.g. 20 lb cast iron" onKeyDown={(event) => { if (event.key === "Enter") saveEquipment(); }} /></label><div className="small-modal-actions"><button className="button button-outline" onClick={() => setEquipmentModal(false)}>Cancel</button><button className="button button-primary" onClick={saveEquipment} disabled={!newEquipment.name.trim()}><Plus size={15} /> Add equipment</button></div></section></div>}
   </main>;
