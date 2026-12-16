@@ -15,6 +15,8 @@ type ExerciseProgressEntry = { date: string; workout: string; sets: number; reps
 type ExerciseProgressMovement = { name: string; entries: ExerciseProgressEntry[] };
 type Log = { name: string; type: "Strength" | "Run"; date: string; duration: number; volume: number; distance?: number; pace?: number; exercises?: TrackedExercise[] };
 type Measurement = { date: string; weight: number };
+type RunStreakData = { current: number; record: number; totalMiles: number; lastRunDate: string };
+type WeeklyStreakSummary = { current: number; record: number; thisWeekCount: number; target: number };
 type EquipmentItem = { name: string; detail: string; icon: string; custom?: boolean; sharedWeightSet?: boolean };
 type SavedCustomSession = { id: string; name: string; exercises: Exercise[] };
 type Tab = "Overview" | "Workouts" | "Library" | "Progress" | "Equipment";
@@ -85,7 +87,9 @@ function migrateEquipment(items: EquipmentItem[]) {
 const routineA = ["Barbell back squat", "Barbell bent-over row", "Dumbbell bench press", "Dumbbell Romanian deadlift", "Dead bug"];
 const routineB = ["Dumbbell reverse lunge", "Incline dumbbell press", "Seated dumbbell shoulder press", "Resistance-band face pull", "Plank"];
 const starterLogs: Log[] = [];
-const storageKeys = { equipment: "forma-equipment-v1", logs: "forma-logs-v1", weight: "forma-bodyweight-v1", measurements: "forma-measurements-v1", customSessions: "forma-custom-sessions-v1", exerciseVideos: "forma-exercise-videos-v1", exerciseEdits: "forma-exercise-edits-v1" };
+const starterRunStreak: RunStreakData = { current: 1564, record: 1564, totalMiles: 2100, lastRunDate: localDateKey() };
+const bodyPartGroups = ["Abs & Core", "Back", "Biceps", "Chest", "Forearms & Grip", "Glutes", "Shoulders", "Triceps", "Upper Leg", "Lower Leg"];
+const storageKeys = { equipment: "forma-equipment-v1", logs: "forma-logs-v1", weight: "forma-bodyweight-v1", measurements: "forma-measurements-v1", customSessions: "forma-custom-sessions-v1", exerciseVideos: "forma-exercise-videos-v1", exerciseEdits: "forma-exercise-edits-v1", runStreak: "forma-run-streak-v1" };
 
 function exerciseKey(exercise: Exercise) {
   return `${exercise.name}|${exercise.group}|${exercise.equipment}`;
@@ -93,6 +97,117 @@ function exerciseKey(exercise: Exercise) {
 
 function localDateKey(date = new Date()) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+}
+
+function weekStartKey(dateKey: string) {
+  const date = new Date(`${dateKey}T12:00:00`);
+  date.setDate(date.getDate() - ((date.getDay() + 6) % 7));
+  return localDateKey(date);
+}
+
+function consecutiveWeekCount(qualifiedWeeks: Set<string>, anchorWeek: string) {
+  let count = 0;
+  const week = new Date(`${anchorWeek}T12:00:00`);
+  while (qualifiedWeeks.has(localDateKey(week))) {
+    count += 1;
+    week.setDate(week.getDate() - 7);
+  }
+  return count;
+}
+
+function summarizeWeeklyStreak(qualifiedWeeks: Set<string>, thisWeekCount: number, target: number): WeeklyStreakSummary {
+  const sortedWeeks = [...qualifiedWeeks].sort();
+  let record = 0;
+  let sequence = 0;
+  let previousWeek = "";
+  for (const week of sortedWeeks) {
+    const previous = new Date(`${previousWeek}T12:00:00`);
+    previous.setDate(previous.getDate() + 7);
+    if (previousWeek && localDateKey(previous) === week) sequence += 1;
+    else sequence = 1;
+    record = Math.max(record, sequence);
+    previousWeek = week;
+  }
+
+  const currentWeek = weekStartKey(localDateKey());
+  const previousWeekDate = new Date(`${currentWeek}T12:00:00`);
+  previousWeekDate.setDate(previousWeekDate.getDate() - 7);
+  const lastCompletedWeek = localDateKey(previousWeekDate);
+  const anchorWeek = qualifiedWeeks.has(currentWeek) ? currentWeek : lastCompletedWeek;
+  const current = qualifiedWeeks.has(anchorWeek) ? consecutiveWeekCount(qualifiedWeeks, anchorWeek) : 0;
+  return { current, record, thisWeekCount, target };
+}
+
+function activeRunStreak(runStreak: RunStreakData) {
+  const today = new Date(`${localDateKey()}T12:00:00`);
+  const lastRun = new Date(`${runStreak.lastRunDate}T12:00:00`);
+  const daysSinceRun = Math.round((today.getTime() - lastRun.getTime()) / 86400000);
+  return daysSinceRun <= 1 ? runStreak.current : 0;
+}
+
+function updateRunStreak(runStreak: RunStreakData, distance: number, runDate: string) {
+  const previousRun = new Date(`${runStreak.lastRunDate}T12:00:00`);
+  const currentRun = new Date(`${runDate}T12:00:00`);
+  const daysSinceRun = Math.round((currentRun.getTime() - previousRun.getTime()) / 86400000);
+  const current = daysSinceRun === 1 ? runStreak.current + 1 : daysSinceRun === 0 ? runStreak.current : 1;
+  return {
+    current,
+    record: Math.max(runStreak.record, current),
+    totalMiles: runStreak.totalMiles + distance,
+    lastRunDate: daysSinceRun >= 0 ? runDate : runStreak.lastRunDate,
+  };
+}
+
+function buildWeeklyStreakSummaries(logs: Log[], exerciseEdits: Record<string, Partial<Pick<Exercise, "name" | "tip">>>) {
+  const liftingDays = new Map<string, Set<string>>();
+  const bodyPartLifts = new Map<string, Map<string, Set<string>>>(bodyPartGroups.map((group) => [group, new Map()]));
+  const thisWeek = weekStartKey(localDateKey());
+
+  for (const log of logs) {
+    if (log.type !== "Strength") continue;
+    const week = weekStartKey(log.date);
+    const days = liftingDays.get(week) ?? new Set<string>();
+    days.add(log.date);
+    liftingDays.set(week, days);
+
+    for (const tracked of log.exercises ?? []) {
+      const catalogExercise = exercises.find((exercise) => exercise.name === tracked.name || exerciseEdits[exerciseKey(exercise)]?.name === tracked.name);
+      if (!catalogExercise || !bodyPartLifts.has(catalogExercise.group)) continue;
+      const groupWeeks = bodyPartLifts.get(catalogExercise.group)!;
+      const lifts = groupWeeks.get(week) ?? new Set<string>();
+      lifts.add(catalogExercise.name);
+      groupWeeks.set(week, lifts);
+    }
+  }
+
+  const liftingWeeks = new Set([...liftingDays.entries()].filter(([, days]) => days.size >= 4).map(([week]) => week));
+  const lifting = summarizeWeeklyStreak(liftingWeeks, liftingDays.get(thisWeek)?.size ?? 0, 4);
+  const bodyParts = bodyPartGroups.map((group) => {
+    const weeks = bodyPartLifts.get(group)!;
+    const qualifiedWeeks = new Set([...weeks.entries()].filter(([, lifts]) => lifts.size >= 2).map(([week]) => week));
+    return { group, ...summarizeWeeklyStreak(qualifiedWeeks, weeks.get(thisWeek)?.size ?? 0, 2) };
+  });
+  return { lifting, bodyParts };
+}
+
+function StreakTracker({ logs, runStreak, exerciseEdits }: { logs: Log[]; runStreak: RunStreakData; exerciseEdits: Record<string, Partial<Pick<Exercise, "name" | "tip">>> }) {
+  const weekly = buildWeeklyStreakSummaries(logs, exerciseEdits);
+  const currentRun = activeRunStreak(runStreak);
+  const bodyPartIcons: Record<string, string> = {
+    "Abs & Core": "CORE", Back: "BACK", Biceps: "ARMS", Chest: "CHEST", "Forearms & Grip": "GRIP",
+    Glutes: "GLUTES", Shoulders: "DELTS", Triceps: "ARMS", "Upper Leg": "LEGS", "Lower Leg": "CALVES",
+  };
+
+  return <section className="panel streak-tracker">
+    <div className="streak-tracker-heading"><div><span className="eyebrow muted">SHOW UP, KEEP GOING</span><h3>Streak tracker</h3></div><span className="streak-week-note">Weeks run Monday–Sunday</span></div>
+    <div className="streak-feature-grid">
+      <article className="streak-feature streak-run"><div className="streak-card-label"><Waves size={15} /> DAILY RUN</div><div className="streak-current"><strong>{currentRun.toLocaleString()}</strong><span>day streak</span></div><div className="streak-card-meta"><span><b>{runStreak.totalMiles.toLocaleString(undefined, { maximumFractionDigits: 1 })}</b> total miles</span><span>Record <b>{Math.max(runStreak.record, currentRun).toLocaleString()} days</b></span></div></article>
+      <article className="streak-feature streak-lifting"><div className="streak-card-label"><Dumbbell size={15} /> LIFTING DAYS</div><div className="streak-current"><strong>{weekly.lifting.current}</strong><span>week streak</span></div><div className="streak-card-meta"><span>This week <b>{weekly.lifting.thisWeekCount}/4 days</b></span><span>Record <b>{weekly.lifting.record} weeks</b></span></div><div className="streak-progress-track"><i style={{ width: `${Math.min(100, weekly.lifting.thisWeekCount / weekly.lifting.target * 100)}%` }} /></div></article>
+    </div>
+    <div className="streak-section-label"><span>BODY-PART STREAKS</span><small>2 different lifts in a week</small></div>
+    <div className="body-part-streak-grid">{weekly.bodyParts.map((item) => <article className="body-part-streak" key={item.group}><div className="body-part-streak-top"><strong>{item.group}</strong><span>{bodyPartIcons[item.group]}</span></div><div className="body-part-streak-current"><b>{item.current}</b><span>wk</span><small>Record {item.record} wk</small></div><div className="body-part-streak-progress"><i style={{ width: `${Math.min(100, item.thisWeekCount / item.target * 100)}%` }} /></div><small className="body-part-streak-count">{item.thisWeekCount}/2 different lifts this week</small></article>)}</div>
+    <p className="streak-tracker-footnote">Lift streaks count distinct training days or different lifts—not sets. Keep logging your runs and lifts to build your records.</p>
+  </section>;
 }
 
 function getLocal<T>(key: string, fallback: T): T {
@@ -236,6 +351,7 @@ export default function Home() {
   const [equipment, setEquipment] = useState<EquipmentItem[]>(initialEquipment);
   const [logs, setLogs] = useState<Log[]>(starterLogs);
   const [measurements, setMeasurements] = useState<Measurement[]>([]);
+  const [runStreak, setRunStreak] = useState<RunStreakData>(starterRunStreak);
   const [hydrated, setHydrated] = useState(false);
   const [bodyWeight, setBodyWeight] = useState(225);
   const [timeAvailable, setTimeAvailable] = useState(45);
@@ -282,6 +398,7 @@ export default function Home() {
         localStorage.setItem(storageKeys.equipment, JSON.stringify(savedEquipment));
       }
       setLogs(getLocal(storageKeys.logs, starterLogs));
+      setRunStreak(getLocal(storageKeys.runStreak, { ...starterRunStreak, lastRunDate: localDateKey() }));
       const savedMeasurements = getLocal<Measurement[]>(storageKeys.measurements, []);
       setMeasurements(savedMeasurements);
       setBodyWeight(getLocal(storageKeys.weight, savedMeasurements.at(-1)?.weight ?? 225));
@@ -335,6 +452,7 @@ export default function Home() {
   }, []);
   useEffect(() => { if (hydrated) localStorage.setItem(storageKeys.equipment, JSON.stringify(equipment)); }, [equipment, hydrated]);
   useEffect(() => { if (hydrated) localStorage.setItem(storageKeys.logs, JSON.stringify(logs)); }, [logs, hydrated]);
+  useEffect(() => { if (hydrated) localStorage.setItem(storageKeys.runStreak, JSON.stringify(runStreak)); }, [runStreak, hydrated]);
   useEffect(() => { if (hydrated) localStorage.setItem(storageKeys.weight, JSON.stringify(bodyWeight)); }, [bodyWeight, hydrated]);
   useEffect(() => { if (hydrated) localStorage.setItem(storageKeys.measurements, JSON.stringify(measurements)); }, [measurements, hydrated]);
   useEffect(() => { if (hydrated) localStorage.setItem(storageKeys.customSessions, JSON.stringify(customSessions)); }, [customSessions, hydrated]);
@@ -449,6 +567,7 @@ export default function Home() {
     const sessionType = trackedExercises.length ? "Strength" : "Run";
     const nextLog: Log = { name: workoutName, type: sessionType, date: localDateKey(), duration: Math.max(1, Math.ceil(elapsed / 60) || workoutMinutes), volume: routine.reduce((sum, item) => sum + (item.weight ?? 0) * item.sets * (Number.parseInt(String(item.reps), 10) || 10), 0), ...(trackedExercises.length ? { exercises: trackedExercises } : {}), ...(sessionType === "Run" ? { distance: runDistance || undefined, pace: runPace || undefined } : {}) };
     setLogs((current) => [nextLog, ...current]);
+    if (sessionType === "Run") setRunStreak((current) => updateRunStreak(current, runDistance, nextLog.date));
     setWorkoutOpen(false);
     setTimerRunning(false);
     setNotice("Workout saved. Nice work showing up.");
@@ -552,7 +671,7 @@ export default function Home() {
 
         {tab === "Library" && <><PageHeading eyebrow="MOVE WELL, GET STRONGER" title="The movement library." subtitle="Simple, practical exercise guides for the equipment you actually own." /><div className="library-toolbar"><label className="search-box"><Search size={16} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search exercises, muscles, equipment…" /><kbd>⌘ K</kbd></label><span className="result-count">{filteredExercises.length} movements</span></div><div className="library-filters"><div className="library-filter-group"><span className="library-filter-label">BODY PART</span><div className="filter-chips">{muscleGroups.map((group) => <button key={group} className={activeMuscle === group ? "selected" : ""} onClick={() => setActiveMuscle(group)}>{group}</button>)}</div></div><div className="library-filter-group"><div className="library-filter-heading"><span className="library-filter-label">EQUIPMENT <span>· SELECT ANY</span></span>{activeEquipment.length > 0 && <button className="clear-equipment-filters" onClick={() => setActiveEquipment([])}>Clear ({activeEquipment.length})</button>}</div><div className="filter-chips equipment-filter-chips">{libraryEquipmentOptions.map((item) => <button key={item} aria-pressed={activeEquipment.includes(item)} className={activeEquipment.includes(item) ? "selected" : ""} onClick={() => setActiveEquipment((current) => current.includes(item) ? current.filter((value) => value !== item) : [...current, item])}>{item}</button>)}</div></div></div><div className="exercise-grid">{filteredExercises.map(({ exercise, base }, index) => <button className="exercise-card" key={`${exerciseKey(base)}-${index}`} onClick={() => openExerciseDetails(base)}><div className={`exercise-art ${exercise.group === "Cardio & Conditioning" ? "art-cardio" : exercise.group === "Upper Leg" || exercise.group === "Lower Leg" || exercise.group === "Glutes" ? "art-legs" : exercise.group === "Abs & Core" ? "art-core" : ""}`}><span className="art-overline">{exercise.group.toUpperCase()}</span><span className="art-figure"><Dumbbell size={30} strokeWidth={1.3} /></span><span className="art-muscle">{exercise.muscle}</span><span className="art-play"><Play size={13} fill="currentColor" /></span></div><div className="exercise-card-info"><strong>{exercise.name}</strong><span>{exercise.equipment} <i /> {exercise.sets} {exercise.kind === "run" ? "block" : "sets"} · {exercise.reps}</span></div><ArrowUpRight size={16} className="exercise-open" /></button>)}</div>{filteredExercises.length === 0 && <div className="empty-state"><Search size={24} /><strong>No exercises found.</strong><span>Try a different muscle, lift, or piece of equipment.</span></div>}</>}
 
-        {tab === "Progress" && <><PageHeading eyebrow="THE LONG VIEW" title="Progress takes practice." subtitle="Track the trends. Celebrate the habits. Your health is more than a number on a scale." /><section className="progress-top-stats"><article className="panel weight-edit-card"><span className="eyebrow muted">CURRENT BODY WEIGHT</span><div className="weight-display">{bodyWeight}<span> lbs</span></div><div className="weight-adjust"><button onClick={() => updateWeight(-0.5)} aria-label="Decrease weight by half a pound">−</button><span>{measurements.some((item) => item.date === localDateKey()) ? "Update today’s weigh-in" : "Adjust, then log today"}</span><button onClick={() => updateWeight(0.5)} aria-label="Increase weight by half a pound">+</button><button className="weight-save" onClick={logBodyWeight}><Check size={14} /> Log</button></div><div className="progress-note"><CircleHelp size={14} /> Weigh-ins save privately on this device. No pressure to weigh in daily.</div></article><article className="panel progress-insight"><span className="insight-icon"><TrendingDown size={20} /></span><span className="eyebrow muted">THE TREND MATTERS MORE</span><strong>{weightChange === null ? "Give your trend time to form." : weightChange === 0 ? "Your weight trend is holding steady." : `${Math.abs(weightChange)} lb ${weightChange < 0 ? "down" : "up"} from your first log.`}</strong><p>Body weight naturally moves around day to day. Weekly averages and habits tell a more useful story.</p><span className="illustrative-pill">{measurements.length ? `${measurements.length} personal weigh-in${measurements.length === 1 ? "" : "s"}` : "Waiting for your first weigh-in"}</span></article><article className="panel progress-insight sessions-insight"><span className="insight-icon blue-icon"><Activity size={20} /></span><span className="eyebrow muted">TRAINING ADDS UP</span><strong>{logs.length} session{logs.length === 1 ? "" : "s"} logged</strong><p>That’s {durationTotal} minutes spent showing up for yourself.</p><span className="illustrative-pill">{strengthSessions} strength · {logs.filter((log) => log.type === "Run").length} cardio</span></article></section><section className="panel full-chart-panel"><div className="panel-heading"><div><div className="eyebrow muted">BODY WEIGHT · LBS</div><h3>Your weigh-ins, over time</h3></div><span className="chart-window">{measurements.length} logged</span></div><div className="full-chart-summary"><span>{firstMeasurement ? `${firstMeasurement.weight.toFixed(1)} lb` : "—"} <small>first weigh-in</small></span><ArrowRight size={15} /><span>{lastMeasurement ? `${lastMeasurement.weight.toFixed(1)} lb` : "—"} <small>most recent</small></span></div><div className="full-chart"><ProgressChart measurements={measurements} /></div><div className="chart-legend"><span><i /> Your logged body weight</span><span className="chart-disclaimer">Personal weigh-ins stored locally on this device</span></div></section><ExerciseProgressPanel movements={exerciseProgress} selectedName={selectedProgressExercise} onSelect={setSelectedProgressExercise} /><section className="panel progress-note-card"><ShieldCheck size={18} /><div><strong>Health is the goal—not a perfect graph.</strong><span>For long-term blood-pressure and health goals, pair gradual activity with guidance from your healthcare professional. This app does not track or diagnose blood pressure.</span></div></section></>}
+        {tab === "Progress" && <><PageHeading eyebrow="THE LONG VIEW" title="Progress takes practice." subtitle="Track the trends. Celebrate the habits. Your health is more than a number on a scale." /><section className="progress-top-stats"><article className="panel weight-edit-card"><span className="eyebrow muted">CURRENT BODY WEIGHT</span><div className="weight-display">{bodyWeight}<span> lbs</span></div><div className="weight-adjust"><button onClick={() => updateWeight(-0.5)} aria-label="Decrease weight by half a pound">−</button><span>{measurements.some((item) => item.date === localDateKey()) ? "Update today’s weigh-in" : "Adjust, then log today"}</span><button onClick={() => updateWeight(0.5)} aria-label="Increase weight by half a pound">+</button><button className="weight-save" onClick={logBodyWeight}><Check size={14} /> Log</button></div><div className="progress-note"><CircleHelp size={14} /> Weigh-ins save privately on this device. No pressure to weigh in daily.</div></article><StreakTracker logs={logs} runStreak={runStreak} exerciseEdits={exerciseEdits} /><article className="panel progress-insight sessions-insight"><span className="insight-icon blue-icon"><Activity size={20} /></span><span className="eyebrow muted">TRAINING ADDS UP</span><strong>{logs.length} session{logs.length === 1 ? "" : "s"} logged</strong><p>That’s {durationTotal} minutes spent showing up for yourself.</p><span className="illustrative-pill">{strengthSessions} strength · {logs.filter((log) => log.type === "Run").length} cardio</span></article></section><section className="panel full-chart-panel"><div className="panel-heading"><div><div className="eyebrow muted">BODY WEIGHT · LBS</div><h3>Your weigh-ins, over time</h3></div><span className="chart-window">{measurements.length} logged</span></div><div className="full-chart-summary"><span>{firstMeasurement ? `${firstMeasurement.weight.toFixed(1)} lb` : "—"} <small>first weigh-in</small></span><ArrowRight size={15} /><span>{lastMeasurement ? `${lastMeasurement.weight.toFixed(1)} lb` : "—"} <small>most recent</small></span></div><div className="full-chart"><ProgressChart measurements={measurements} /></div><div className="chart-legend"><span><i /> Your logged body weight</span><span className="chart-disclaimer">Personal weigh-ins stored locally on this device</span></div></section><ExerciseProgressPanel movements={exerciseProgress} selectedName={selectedProgressExercise} onSelect={setSelectedProgressExercise} /><section className="panel progress-note-card"><ShieldCheck size={18} /><div><strong>Health is the goal—not a perfect graph.</strong><span>For long-term blood-pressure and health goals, pair gradual activity with guidance from your healthcare professional. This app does not track or diagnose blood pressure.</span></div></section></>}
 
         {tab === "Equipment" && <><PageHeading eyebrow="YOUR HOME GYM, YOUR RULES" title="Your equipment." subtitle="Routines are built around what you have—and how you like to train." /><section className="equipment-summary panel"><div className="equipment-summary-icon"><Dumbbell size={19} /></div><div><strong>Your personal training setup</strong><span>{equipment.length} pieces of gear · one shared PowerBlock weight set · 2.5 lb increments on all three implements</span></div><span className="setup-ready"><i /> Ready</span></section><div className="equipment-heading"><div><div className="eyebrow muted">WHAT YOU TRAIN WITH</div><h2>Home gym inventory</h2></div><button className="button button-outline" onClick={() => setEquipmentModal(true)}><Plus size={15} /> Add equipment</button></div><div className="equipment-grid">{equipment.map((item, index) => <EquipmentCard key={`${item.name}-${index}`} item={item} onRemove={() => { setEquipment((current) => current.filter((_, i) => i !== index)); setNotice("Custom equipment removed."); }} />)}</div><section className="panel shared-plates-card"><span className="plates-icon"><Settings2 size={19} /></span><div><div className="eyebrow muted">SMART SESSION DESIGN</div><h3>One shared PowerBlock weight set.</h3><p>Your PowerBlock barbell, dumbbells, and curl bar all use the same weights, so only one implement can be loaded at a time. Every implement adjusts in 2.5 lb increments. Workout plans group exercises by implement to reduce swaps.</p></div><span className="smart-badge"><Sparkles size={13} /> ACCOUNTED FOR</span></section></>}
       </div>
