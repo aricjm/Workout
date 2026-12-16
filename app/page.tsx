@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import Image from "next/image";
 import {
   Accessibility, Activity, ArrowDownRight, ArrowRight, ArrowUpDown,
-  ArrowUpRight, BarChart3, Bell, BicepsFlexed, CalendarDays, CalendarPlus, Check, ChevronDown, ChevronLeft, ChevronRight,
+  ArrowUpRight, BarChart3, BicepsFlexed, CalendarDays, CalendarPlus, Check, ChevronDown, ChevronLeft, ChevronRight,
   CircleHelp, Clock3, Cylinder, Dumbbell, Flame, Gauge, Hand,
   HeartPulse, House, Menu, Minus, MoreHorizontal, Move3D, Pause,
   PanelsTopLeft, PersonStanding, Play, Plus, RotateCcw, ScanLine, Search, Settings2,
@@ -891,7 +891,7 @@ export default function Home() {
     </aside>
 
     <section className="main-panel" id="top">
-      <header className="topbar"><div className="topbar-left"><button className="mobile-menu-btn icon-button" aria-label="Open menu" onClick={() => setMobileMenu((value) => !value)}><Menu size={20} /></button><span className="breadcrumb">TRAINING <ChevronRight size={13} /> <strong>{tab.toUpperCase()}</strong></span></div><div className="topbar-actions"><span className="date-display">{todayLabel}</span><button className="icon-button notification-button" aria-label="Notifications"><Bell size={18} /><span /></button><button className="avatar top-avatar" aria-label="Open settings" title="Settings" onClick={() => setSettingsOpen(true)}>A</button></div></header>
+      <header className="topbar"><div className="topbar-left"><button className="mobile-menu-btn icon-button" aria-label="Open menu" onClick={() => setMobileMenu((value) => !value)}><Menu size={20} /></button><span className="breadcrumb">TRAINING <ChevronRight size={13} /> <strong>{tab.toUpperCase()}</strong></span></div><div className="topbar-actions"><span className="date-display">{todayLabel}</span><button className="avatar top-avatar" aria-label="Open settings" title="Settings" onClick={() => setSettingsOpen(true)}>A</button></div></header>
 
       <div className="page-content">
         {tab === "Overview" && <>
