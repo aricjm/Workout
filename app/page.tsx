@@ -18,6 +18,7 @@ type Measurement = { date: string; weight: number };
 type RunStreakData = { current: number; record: number; totalMiles: number; lastRunDate: string };
 type WeeklyStreakSummary = { current: number; record: number; thisWeekCount: number; target: number };
 type ExerciseEdit = { name?: string; tip?: string; equipment?: string; equipmentOptions?: string[] };
+type LibraryExerciseEntry = { base: Exercise; exercise: Exercise; equipmentOptions: string[] };
 type EquipmentItem = { name: string; detail: string; icon: string; custom?: boolean; sharedWeightSet?: boolean };
 type SavedCustomSession = { id: string; name: string; exercises: Exercise[] };
 type Tab = "Overview" | "Workouts" | "Library" | "Progress" | "Equipment";
@@ -495,14 +496,19 @@ export default function Home() {
   useEffect(() => { if (!notice) return; const id = window.setTimeout(() => setNotice(""), 3200); return () => window.clearTimeout(id); }, [notice]);
 
   const muscleGroups = ["All exercises", "Abs & Core", "Back", "Biceps", "Chest", "Forearms & Grip", "Glutes", "Shoulders", "Triceps", "Upper Leg", "Lower Leg", "Cardio & Conditioning"];
-  const libraryExercises = useMemo(() => exercises.map((base) => ({
-    base,
-    exercise: {
-      ...base,
-      ...exerciseEdits[exerciseKey(base)],
-      equipment: exerciseEdits[exerciseKey(base)]?.equipmentOptions?.join(" + ") ?? exerciseEdits[exerciseKey(base)]?.equipment ?? base.equipment,
-    },
-  })), [exerciseEdits]);
+  const libraryExercises = useMemo(() => exercises.map((base) => {
+    const edit = exerciseEdits[exerciseKey(base)];
+    return {
+      base,
+      exercise: {
+        ...base,
+        name: edit?.name ?? base.name,
+        tip: edit?.tip ?? base.tip,
+        equipment: edit?.equipmentOptions?.join(" + ") ?? edit?.equipment ?? base.equipment,
+      },
+      equipmentOptions: edit?.equipmentOptions ?? getExerciseEquipmentOptions(base),
+    };
+  }), [exerciseEdits]);
   const filteredExercises = useMemo(() => libraryExercises.filter(({ exercise, base }) =>
     (activeMuscle === "All exercises" || exercise.group === activeMuscle) &&
     (!activeEquipment.length || activeEquipment.some((item) => {
@@ -687,7 +693,7 @@ export default function Home() {
           <section className="bottom-grid"><div className="panel recent-panel"><div className="panel-heading"><div><div className="eyebrow muted">THE WORK YOU’VE PUT IN</div><h3>Recent sessions</h3></div><button className="text-link" onClick={() => setTab("Workouts")}>All workouts <ArrowRight size={14} /></button></div>{latestLogs.length ? latestLogs.slice(0, 3).map((log, index) => <div className="recent-row" key={`${log.name}-${index}`}><span className={`recent-icon ${log.type === "Run" ? "run-color" : "lift-color"}`}>{log.type === "Run" ? <Waves size={17} /> : <Dumbbell size={17} />}</span><div className="recent-name"><strong>{log.name}</strong><span>{dateLabel(log.date)} · {log.type}</span></div><div className="recent-duration">{log.duration} <span>min</span></div><ChevronRight size={15} className="recent-arrow" /></div>) : <div className="recent-empty">Your first session will show up here. No rush.</div>}</div><div className="tip-card"><div className="tip-top"><span className="tip-icon"><HeartPulse size={17} /></span><span className="eyebrow">A GENTLE REMINDER</span></div><h3>Consistency beats intensity.</h3><p>Start at a pace you can recover from. Strength, regular movement, and habits you can keep are a great foundation for long-term health.</p><div className="tip-footer"><ShieldCheck size={15} /><span>Move in a way that feels good for you.</span></div></div></section>
         </>}
 
-        {tab === "Workouts" && <><PageHeading eyebrow="MADE FOR YOUR HOME GYM" title="Your training plan." subtitle="Thoughtful sessions, matched to your equipment, schedule, and energy." /><section className="workout-builder panel"><div className="builder-heading"><div className="builder-icon"><Sparkles size={19} /></div><div><span className="eyebrow muted">QUICK SESSION BUILDER</span><h3>How much time have you got?</h3></div></div><div className="time-options">{[20, 30, 45, 60].map((mins) => <button key={mins} onClick={() => { setTimeAvailable(mins); setGeneratedRoutine([]); }} className={timeAvailable === mins ? "selected" : ""}>{mins}<span> min</span></button>)}</div><div className="setup-note"><span className="live-dot" /> PowerBlock barbell, dumbbells, and curl bar share one weight set. We group exercises by implement, and every load adjusts in 2.5 lb increments.</div><button className="button button-primary build-button" onClick={createRoutine}><Sparkles size={15} /> Build my session <ArrowRight size={15} /></button></section><CustomSessionBuilder sessions={customSessions} name={customSessionName} setName={setCustomSessionName} selectedExercises={customSessionExercises} updateExercise={updateCustomExercise} removeExercise={(index) => setCustomSessionExercises((current) => current.filter((_, itemIndex) => itemIndex !== index))} addExercise={addCustomExercise} onSave={saveCustomSession} onStart={startCustomSession} onLoad={loadCustomSession} onDelete={(id) => setCustomSessions((current) => current.filter((session) => session.id !== id))} />{generatedRoutine.length > 0 && <section className="panel generated-panel"><div className="panel-heading"><div><div className="eyebrow muted">YOUR SESSION · {timeAvailable} MINUTES</div><h3>{workoutName}</h3></div><button className="button button-primary" onClick={() => openWorkout(generatedRoutine, workoutName)}><Play size={14} fill="currentColor" /> Start session</button></div><div className="generated-exercises">{generatedRoutine.map((exercise, index) => <div key={exercise.name}><span className="generated-index">{String(index + 1).padStart(2, "0")}</span><strong>{exercise.name}</strong><span>{exercise.equipment}</span><span>{exercise.sets} × {exercise.reps}</span></div>)}</div></section>}<div className="routine-section-heading"><div><div className="eyebrow muted">YOUR 4-WEEK FOUNDATION</div><h2>A plan you can stick with.</h2><p>Alternate strength and low-impact cardio. Rest or walk on off days—recovery counts.</p></div><span className="plan-badge"><ShieldCheck size={14} /> Beginner-friendly</span></div><div className="routine-grid"><RoutineCard number="01" title="Full body A" desc="A thoughtful, balanced strength session." duration="~35–45 min" exercisesList={routineA} onStart={() => openWorkout(groupExercisesBySharedImplement(exercises.filter((exercise) => routineA.includes(exercise.name))), "Full body A")} /><RoutineCard number="02" title="Full body B" desc="Different angles, same steady progress." duration="~35–45 min" exercisesList={routineB} onStart={() => openWorkout(groupExercisesBySharedImplement(exercises.filter((exercise) => routineB.includes(exercise.name))), "Full body B")} /><RoutineCard number="03" title="Recovery & cardio" desc="Gentle movement counts, too." duration="~20–30 min" exercisesList={["Treadmill easy run", "Dead bug", "Plank"]} onStart={() => openWorkout(exercises.filter((exercise) => exercise.kind === "run" || ["Dead bug", "Plank"].includes(exercise.name)), "Recovery & cardio")} /></div><section className="panel workout-tip"><ShieldCheck size={15} /><span>Start light and add weight only when the movement feels comfortable and controlled.</span></section></>}
+        {tab === "Workouts" && <><PageHeading eyebrow="MADE FOR YOUR HOME GYM" title="Your training plan." subtitle="Thoughtful sessions, matched to your equipment, schedule, and energy." /><section className="workout-builder panel"><div className="builder-heading"><div className="builder-icon"><Sparkles size={19} /></div><div><span className="eyebrow muted">QUICK SESSION BUILDER</span><h3>How much time have you got?</h3></div></div><div className="time-options">{[20, 30, 45, 60].map((mins) => <button key={mins} onClick={() => { setTimeAvailable(mins); setGeneratedRoutine([]); }} className={timeAvailable === mins ? "selected" : ""}>{mins}<span> min</span></button>)}</div><div className="setup-note"><span className="live-dot" /> PowerBlock barbell, dumbbells, and curl bar share one weight set. We group exercises by implement, and every load adjusts in 2.5 lb increments.</div><button className="button button-primary build-button" onClick={createRoutine}><Sparkles size={15} /> Build my session <ArrowRight size={15} /></button></section><CustomSessionBuilder sessions={customSessions} libraryExercises={libraryExercises} name={customSessionName} setName={setCustomSessionName} selectedExercises={customSessionExercises} updateExercise={updateCustomExercise} removeExercise={(index) => setCustomSessionExercises((current) => current.filter((_, itemIndex) => itemIndex !== index))} addExercise={addCustomExercise} onSave={saveCustomSession} onStart={startCustomSession} onLoad={loadCustomSession} onDelete={(id) => setCustomSessions((current) => current.filter((session) => session.id !== id))} />{generatedRoutine.length > 0 && <section className="panel generated-panel"><div className="panel-heading"><div><div className="eyebrow muted">YOUR SESSION · {timeAvailable} MINUTES</div><h3>{workoutName}</h3></div><button className="button button-primary" onClick={() => openWorkout(generatedRoutine, workoutName)}><Play size={14} fill="currentColor" /> Start session</button></div><div className="generated-exercises">{generatedRoutine.map((exercise, index) => <div key={exercise.name}><span className="generated-index">{String(index + 1).padStart(2, "0")}</span><strong>{exercise.name}</strong><span>{exercise.equipment}</span><span>{exercise.sets} × {exercise.reps}</span></div>)}</div></section>}<div className="routine-section-heading"><div><div className="eyebrow muted">YOUR 4-WEEK FOUNDATION</div><h2>A plan you can stick with.</h2><p>Alternate strength and low-impact cardio. Rest or walk on off days—recovery counts.</p></div><span className="plan-badge"><ShieldCheck size={14} /> Beginner-friendly</span></div><div className="routine-grid"><RoutineCard number="01" title="Full body A" desc="A thoughtful, balanced strength session." duration="~35–45 min" exercisesList={routineA} onStart={() => openWorkout(groupExercisesBySharedImplement(exercises.filter((exercise) => routineA.includes(exercise.name))), "Full body A")} /><RoutineCard number="02" title="Full body B" desc="Different angles, same steady progress." duration="~35–45 min" exercisesList={routineB} onStart={() => openWorkout(groupExercisesBySharedImplement(exercises.filter((exercise) => routineB.includes(exercise.name))), "Full body B")} /><RoutineCard number="03" title="Recovery & cardio" desc="Gentle movement counts, too." duration="~20–30 min" exercisesList={["Treadmill easy run", "Dead bug", "Plank"]} onStart={() => openWorkout(exercises.filter((exercise) => exercise.kind === "run" || ["Dead bug", "Plank"].includes(exercise.name)), "Recovery & cardio")} /></div><section className="panel workout-tip"><ShieldCheck size={15} /><span>Start light and add weight only when the movement feels comfortable and controlled.</span></section></>}
 
         {tab === "Library" && <><PageHeading eyebrow="MOVE WELL, GET STRONGER" title="The movement library." subtitle="Simple, practical exercise guides for the equipment you actually own." /><div className="library-toolbar"><label className="search-box"><Search size={16} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search exercises, muscles, equipment…" /><kbd>⌘ K</kbd></label><span className="result-count">{filteredExercises.length} movements</span></div><div className="library-filters"><div className="library-filter-group"><span className="library-filter-label">BODY PART</span><div className="filter-chips">{muscleGroups.map((group) => <button key={group} className={activeMuscle === group ? "selected" : ""} onClick={() => setActiveMuscle(group)}>{group}</button>)}</div></div><div className="library-filter-group"><div className="library-filter-heading"><span className="library-filter-label">EQUIPMENT <span>· SELECT ANY</span></span>{activeEquipment.length > 0 && <button className="clear-equipment-filters" onClick={() => setActiveEquipment([])}>Clear ({activeEquipment.length})</button>}</div><div className="filter-chips equipment-filter-chips">{libraryEquipmentOptions.map((item) => <button key={item} aria-pressed={activeEquipment.includes(item)} className={activeEquipment.includes(item) ? "selected" : ""} onClick={() => setActiveEquipment((current) => current.includes(item) ? current.filter((value) => value !== item) : [...current, item])}>{item}</button>)}</div></div></div><div className="exercise-grid">{filteredExercises.map(({ exercise, base }, index) => <button className="exercise-card" key={`${exerciseKey(base)}-${index}`} onClick={() => openExerciseDetails(base)}><div className={`exercise-art ${exercise.group === "Cardio & Conditioning" ? "art-cardio" : exercise.group === "Upper Leg" || exercise.group === "Lower Leg" || exercise.group === "Glutes" ? "art-legs" : exercise.group === "Abs & Core" ? "art-core" : ""}`}><span className="art-overline">{exercise.group.toUpperCase()}</span><span className="art-figure"><Dumbbell size={30} strokeWidth={1.3} /></span><span className="art-muscle">{exercise.muscle}</span><span className="art-play"><Play size={13} fill="currentColor" /></span></div><div className="exercise-card-info"><strong>{exercise.name}</strong><span>{exercise.equipment} <i /> {exercise.sets} {exercise.kind === "run" ? "block" : "sets"} · {exercise.reps}</span></div><ArrowUpRight size={16} className="exercise-open" /></button>)}</div>{filteredExercises.length === 0 && <div className="empty-state"><Search size={24} /><strong>No exercises found.</strong><span>Try a different muscle, lift, or piece of equipment.</span></div>}</>}
 
@@ -711,6 +717,7 @@ export default function Home() {
 
 function CustomSessionBuilder({
   sessions,
+  libraryExercises,
   name,
   setName,
   selectedExercises,
@@ -723,6 +730,7 @@ function CustomSessionBuilder({
   onDelete,
 }: {
   sessions: SavedCustomSession[];
+  libraryExercises: LibraryExerciseEntry[];
   name: string;
   setName: (value: string) => void;
   selectedExercises: Exercise[];
@@ -737,12 +745,14 @@ function CustomSessionBuilder({
   const [openBodyParts, setOpenBodyParts] = useState<string[]>([]);
   const [openEquipment, setOpenEquipment] = useState<string[]>([]);
   const exercisesByBodyPart = new Map<string, Map<string, Exercise[]>>();
-  for (const exercise of exercises) {
-    if (selectedExercises.some((selected) => exerciseKey(selected) === exerciseKey(exercise))) continue;
+  for (const { exercise, equipmentOptions } of libraryExercises) {
+    if (selectedExercises.some((selected) => selected.name === exercise.name && selected.group === exercise.group)) continue;
     const equipmentGroups = exercisesByBodyPart.get(exercise.group) ?? new Map<string, Exercise[]>();
-    const groupExercises = equipmentGroups.get(exercise.equipment) ?? [];
-    groupExercises.push(exercise);
-    equipmentGroups.set(exercise.equipment, groupExercises);
+    for (const equipment of equipmentOptions) {
+      const groupExercises = equipmentGroups.get(equipment) ?? [];
+      groupExercises.push(exercise);
+      equipmentGroups.set(equipment, groupExercises);
+    }
     exercisesByBodyPart.set(exercise.group, equipmentGroups);
   }
   const toggleAccordion = (value: string, open: string[], setOpen: (update: (current: string[]) => string[]) => void) => {
@@ -757,7 +767,7 @@ function CustomSessionBuilder({
         <div className="custom-picker-label">CHOOSE EXERCISES BY BODY PART AND EQUIPMENT</div>
         <div className="custom-body-part-accordions">{[...exercisesByBodyPart.entries()].map(([bodyPart, equipmentGroups]) => {
           const bodyPartIsOpen = openBodyParts.includes(bodyPart);
-          const bodyPartCount = [...equipmentGroups.values()].reduce((count, items) => count + items.length, 0);
+          const bodyPartCount = new Set([...equipmentGroups.values()].flat().map((exercise) => exercise.name)).size;
           return <section className="custom-body-part-accordion" key={bodyPart}>
             <button className="custom-body-part-trigger" aria-expanded={bodyPartIsOpen} onClick={() => toggleAccordion(bodyPart, openBodyParts, setOpenBodyParts)}><span><strong>{bodyPart}</strong><small>{bodyPartCount} available</small></span><ChevronDown size={16} /></button>
             {bodyPartIsOpen && <div className="custom-equipment-accordions">{[...equipmentGroups.entries()].map(([equipment, items]) => {
