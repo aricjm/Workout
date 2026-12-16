@@ -561,7 +561,7 @@ export default function Home() {
     setRoutine((current) => current.map((exercise, i) => i === index ? { ...exercise, ...updates } : exercise));
   }
   function addCustomExercise(exercise: Exercise) {
-    if (customSessionExercises.some((item) => exerciseKey(item) === exerciseKey(exercise))) return;
+    if (customSessionExercises.some((item) => item.name === exercise.name && item.group === exercise.group && item.equipment === exercise.equipment)) return;
     setCustomSessionExercises((current) => [...current, { ...exercise, sets: 3, reps: "8–12", weight: 0, rest: 90 }]);
   }
   function updateCustomExercise(index: number, updates: Partial<Exercise>) {
@@ -746,11 +746,10 @@ function CustomSessionBuilder({
   const [openEquipment, setOpenEquipment] = useState<string[]>([]);
   const exercisesByBodyPart = new Map<string, Map<string, Exercise[]>>();
   for (const { exercise, equipmentOptions } of libraryExercises) {
-    if (selectedExercises.some((selected) => selected.name === exercise.name && selected.group === exercise.group)) continue;
     const equipmentGroups = exercisesByBodyPart.get(exercise.group) ?? new Map<string, Exercise[]>();
     for (const equipment of equipmentOptions) {
       const groupExercises = equipmentGroups.get(equipment) ?? [];
-      groupExercises.push(exercise);
+      groupExercises.push({ ...exercise, equipment });
       equipmentGroups.set(equipment, groupExercises);
     }
     exercisesByBodyPart.set(exercise.group, equipmentGroups);
