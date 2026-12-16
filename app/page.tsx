@@ -1,12 +1,15 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import Image from "next/image";
 import {
-  Activity, ArrowDownRight, ArrowRight, ArrowUpRight, BarChart3, Bell, Check,
-  ChevronDown, ChevronRight, CircleHelp, Clock3, Dumbbell, Flame,
-  HeartPulse, House, Menu, Minus, MoreHorizontal, Pause, Play, Plus, RotateCcw,
-  Search, Settings2, ShieldCheck, SlidersHorizontal, Sparkles, Timer, Trash2,
-  TrendingDown, Waves, Weight, X,
+  Accessibility, Activity, ArrowDownRight, ArrowRight, ArrowUpDown,
+  ArrowUpRight, BarChart3, BicepsFlexed, CalendarDays, CalendarPlus, Check, ChevronDown, ChevronLeft, ChevronRight,
+  CircleHelp, Clock3, Cylinder, Dumbbell, Flame, Gauge, Hand,
+  HeartPulse, House, Menu, Minus, MoreHorizontal, Move3D, Pause,
+  PanelsTopLeft, PersonStanding, Play, Plus, RotateCcw, ScanLine, Search, Settings2,
+  ShieldCheck, Sparkles, Timer, Trash2,
+  TrendingDown, Waves, Weight, X, type LucideIcon,
 } from "lucide-react";
 import { additionalExercises, type Exercise } from "../lib/exercises";
 
@@ -14,14 +17,17 @@ type TrackedExercise = { name: string; sets: number; reps: string; weight: numbe
 type ExerciseProgressEntry = { date: string; workout: string; sets: number; reps: string; weight: number };
 type ExerciseProgressMovement = { name: string; entries: ExerciseProgressEntry[] };
 type Log = { name: string; type: "Strength" | "Run"; date: string; duration: number; volume: number; distance?: number; pace?: number; exercises?: TrackedExercise[] };
+type ScheduledSession = { id: string; title: string; date: string; time: string; type: "Strength" | "Run"; duration: number; notes: string };
+type CalendarViewMode = "Month" | "Week" | "Day";
 type Measurement = { date: string; weight: number };
 type RunStreakData = { current: number; record: number; totalMiles: number; lastRunDate: string };
 type WeeklyStreakSummary = { current: number; record: number; thisWeekCount: number; target: number };
 type ExerciseEdit = { name?: string; tip?: string; equipment?: string; equipmentOptions?: string[] };
 type LibraryExerciseEntry = { base: Exercise; exercise: Exercise; equipmentOptions: string[] };
+type NewExerciseDraft = { name: string; muscle: string; tip: string; bodyParts: string[]; equipment: string[]; sets: string; reps: string; rest: string };
 type EquipmentItem = { name: string; detail: string; icon: string; custom?: boolean; sharedWeightSet?: boolean };
 type SavedCustomSession = { id: string; name: string; exercises: Exercise[] };
-type Tab = "Overview" | "Workouts" | "Library" | "Progress" | "Equipment";
+type Tab = "Overview" | "Workouts" | "Library" | "Progress" | "Calendar";
 
 const initialEquipment: EquipmentItem[] = [
   { name: "PowerBlock dumbbells", detail: "Pair · adjustable 5–50 lb · 2.5 lb increments", icon: "dumbbells", sharedWeightSet: true },
@@ -57,6 +63,70 @@ const exercises: Exercise[] = [...featuredExercises, ...additionalExercises].fil
 );
 const libraryEquipmentOptions = ["Barbell", "Curl bar", "Dumbbells", "Bench", "Dip / ab station", "Resistance bands", "BOSU", "Foam roller", "Bodyweight", "Treadmill", "Squat rack"];
 
+const bodyPartPlaceholderIcons: Record<string, LucideIcon> = {
+  "Abs & Core": ScanLine,
+  Back: Accessibility,
+  Biceps: BicepsFlexed,
+  "Cardio & Conditioning": Activity,
+  Chest: HeartPulse,
+  "Forearms & Grip": Hand,
+  Glutes: PersonStanding,
+  Shoulders: Move3D,
+  Triceps: PanelsTopLeft,
+  "Upper Leg": ArrowUpDown,
+  "Lower Leg": Gauge,
+};
+
+const equipmentPlaceholderIcons: Record<string, LucideIcon> = {
+  "Barbell / curl bar": Cylinder,
+  "Bodyweight / squat rack": PersonStanding,
+  "Forearms & Grip": Hand,
+};
+
+const equipmentAssetFiles: Record<string, string> = {
+  Barbell: "barbell_oneplate_mask.png",
+  "Barbell / curl bar": "barbell_oneplate_mask.png",
+  "Curl bar": "curlbar_cutout_mask.png",
+  Dumbbells: "dumbbell_x_mask.png",
+  Bench: "bench_cutout_mask.png",
+  "Dip / ab station": "dipab_noseat_cutout_mask.png",
+  "Resistance bands": "resistancebands_cutout_mask.png",
+  BOSU: "bosu_cutout_mask.png",
+  "BOSU balance trainer": "bosu_cutout_mask.png",
+  "Foam roller": "foamroller_cutout_mask.png",
+  "Bodyweight / rack": "bodyweight_cutout_mask.png",
+  Bodyweight: "bodyweight_cutout_mask.png",
+  "Bodyweight / squat rack": "bodyweight_cutout_mask.png",
+  Treadmill: "treadmill_cutout_mask.png",
+  "Squat rack": "squatrack_cutout_mask.png",
+};
+
+const bodyPartAssetFiles: Record<string, string> = {
+  "Abs & Core": "abs_fixed_cutout.png",
+  Back: "back_fixed_cutout.png",
+  Biceps: "biceps_fixed_cutout_choke15.png",
+  "Cardio & Conditioning": "cardio_cutout.png",
+  Chest: "chest_fixed_cutout_choke15.png",
+  "Forearms & Grip": "forearms_cutout.png",
+  Glutes: "glutes_cutout.png",
+  Shoulders: "shoulders_fixed_cutout.png",
+  Triceps: "triceps_cutout.png",
+  "Upper Leg": "upper_leg_cutout.png",
+  "Lower Leg": "lower_leg_cutout.png",
+};
+
+function categoryAssetKey(name: string) {
+  return name.toLowerCase().replace(/&/g, "and").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+}
+
+function LibraryCategoryIcon({ category, name, size = 16, showAsset = false }: { category: "body_parts" | "equipment"; name: string; size?: number; showAsset?: boolean }) {
+  const icons = category === "body_parts" ? bodyPartPlaceholderIcons : equipmentPlaceholderIcons;
+  const Icon = icons[name] ?? CircleHelp;
+  const bodyPartAsset = category === "body_parts" ? bodyPartAssetFiles[name] : undefined;
+  const equipmentAsset = category === "equipment" ? equipmentAssetFiles[name] : undefined;
+  return <span className={`library-category-icon ${category === "body_parts" ? "body-part-icon-placeholder" : "equipment-icon-placeholder"}`} data-asset-key={`${category}/${categoryAssetKey(name)}`} aria-hidden="true">{equipmentAsset ? <Image src={`/assets/equipment/${equipmentAsset}`} alt="" width={size * 2} height={size * 2} className="library-category-image equipment-category-image" /> : showAsset && bodyPartAsset ? <Image src={`/assets/body_parts/${bodyPartAsset}`} alt="" width={size * 2} height={size * 3} className="library-category-image" /> : <Icon size={size} strokeWidth={1.7} />}</span>;
+}
+
 function equipmentMatchesOption(equipment: string, option: string) {
   const value = equipment.toLowerCase();
   if (option === "Barbell") return value.includes("barbell");
@@ -73,7 +143,9 @@ function equipmentMatchesOption(equipment: string, option: string) {
 }
 
 function getExerciseEquipmentOptions(exercise: Exercise) {
-  return libraryEquipmentOptions.filter((option) => equipmentMatchesOption(exercise.equipment, option));
+  const matchedOptions = libraryEquipmentOptions.filter((option) => equipmentMatchesOption(exercise.equipment, option));
+  if (!matchedOptions.length && exercise.equipment) return [exercise.equipment];
+  return matchedOptions;
 }
 
 function groupExercisesBySharedImplement(list: Exercise[]) {
@@ -110,7 +182,9 @@ const routineB = ["Dumbbell reverse lunge", "Incline dumbbell press", "Seated du
 const starterLogs: Log[] = [];
 const starterRunStreak: RunStreakData = { current: 1564, record: 1564, totalMiles: 2100, lastRunDate: localDateKey() };
 const bodyPartGroups = ["Abs & Core", "Back", "Biceps", "Chest", "Forearms & Grip", "Glutes", "Shoulders", "Triceps", "Upper Leg", "Lower Leg"];
-const storageKeys = { equipment: "forma-equipment-v1", logs: "forma-logs-v1", weight: "forma-bodyweight-v1", measurements: "forma-measurements-v1", customSessions: "forma-custom-sessions-v1", exerciseVideos: "forma-exercise-videos-v1", exerciseEdits: "forma-exercise-edits-v1", runStreak: "forma-run-streak-v1" };
+const storageKeys = { equipment: "forma-equipment-v1", logs: "forma-logs-v1", weight: "forma-bodyweight-v1", measurements: "forma-measurements-v1", customSessions: "forma-custom-sessions-v1", exerciseVideos: "forma-exercise-videos-v1", exerciseEdits: "forma-exercise-edits-v1", customExercises: "forma-custom-exercises-v1", scheduledSessions: "forma-scheduled-sessions-v1", runStreak: "forma-run-streak-v1" };
+
+const newExerciseDefaults: NewExerciseDraft = { name: "", muscle: "", tip: "", bodyParts: [], equipment: [], sets: "3", reps: "8–12", rest: "90" };
 
 function exerciseKey(exercise: Exercise) {
   return `${exercise.name}|${exercise.group}|${exercise.equipment}`;
@@ -118,6 +192,30 @@ function exerciseKey(exercise: Exercise) {
 
 function localDateKey(date = new Date()) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+}
+
+function shiftCalendarDate(date: Date, view: CalendarViewMode, amount: number) {
+  const shifted = new Date(date);
+  if (view === "Month") shifted.setMonth(shifted.getMonth() + amount);
+  else if (view === "Week") shifted.setDate(shifted.getDate() + amount * 7);
+  else shifted.setDate(shifted.getDate() + amount);
+  return shifted;
+}
+
+function formatCalendarHeading(date: Date, view: CalendarViewMode) {
+  if (view === "Day") return new Intl.DateTimeFormat("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric" }).format(date);
+  if (view === "Week") {
+    const start = new Date(date);
+    start.setDate(start.getDate() - ((start.getDay() + 6) % 7));
+    const end = new Date(start);
+    end.setDate(end.getDate() + 6);
+    const startMonth = new Intl.DateTimeFormat("en-US", { month: "short" }).format(start);
+    const endMonth = new Intl.DateTimeFormat("en-US", { month: "short" }).format(end);
+    return start.getFullYear() === end.getFullYear()
+      ? `${startMonth} ${start.getDate()} – ${endMonth} ${end.getDate()}, ${end.getFullYear()}`
+      : `${startMonth} ${start.getDate()}, ${start.getFullYear()} – ${endMonth} ${end.getDate()}, ${end.getFullYear()}`;
+  }
+  return new Intl.DateTimeFormat("en-US", { month: "long", year: "numeric" }).format(date);
 }
 
 function weekStartKey(dateKey: string) {
@@ -229,6 +327,73 @@ function StreakTracker({ logs, runStreak, exerciseEdits }: { logs: Log[]; runStr
     <div className="body-part-streak-grid">{weekly.bodyParts.map((item) => <article className="body-part-streak" key={item.group}><div className="body-part-streak-top"><strong>{item.group}</strong><span>{bodyPartIcons[item.group]}</span></div><div className="body-part-streak-current"><b>{item.current}</b><span>wk</span><small>Record {item.record} wk</small></div><div className="body-part-streak-progress"><i style={{ width: `${Math.min(100, item.thisWeekCount / item.target * 100)}%` }} /></div><small className="body-part-streak-count">{item.thisWeekCount}/2 different lifts this week</small></article>)}</div>
     <p className="streak-tracker-footnote">Lift streaks count distinct training days or different lifts—not sets. Keep logging your runs and lifts to build your records.</p>
   </section>;
+}
+
+function CalendarView({ logs, scheduledSessions, onSchedule, onDeleteScheduled }: { logs: Log[]; scheduledSessions: ScheduledSession[]; onSchedule: (session: ScheduledSession) => void; onDeleteScheduled: (id: string) => void }) {
+  const [view, setView] = useState<CalendarViewMode>("Month");
+  const [anchorDate, setAnchorDate] = useState(() => new Date());
+  const [showScheduleForm, setShowScheduleForm] = useState(false);
+  const [draft, setDraft] = useState({ title: "", date: localDateKey(), time: "17:00", type: "Strength" as "Strength" | "Run", duration: "45", notes: "" });
+  const anchorKey = localDateKey(anchorDate);
+  const calendarLogs = logs.filter((log) => log.date && !Number.isNaN(new Date(`${log.date}T12:00:00`).getTime()));
+  const logsByDate = new Map<string, Log[]>();
+  for (const log of calendarLogs) logsByDate.set(log.date, [...(logsByDate.get(log.date) ?? []), log]);
+  const scheduledByDate = new Map<string, ScheduledSession[]>();
+  for (const session of scheduledSessions) scheduledByDate.set(session.date, [...(scheduledByDate.get(session.date) ?? []), session]);
+
+  function saveSchedule() {
+    const title = draft.title.trim();
+    if (!title || !draft.date || draft.date < localDateKey()) return;
+    onSchedule({ id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, title, date: draft.date, time: draft.time, type: draft.type, duration: Math.max(1, Number.parseInt(draft.duration, 10) || 45), notes: draft.notes.trim() });
+    setDraft({ title: "", date: draft.date, time: "17:00", type: "Strength", duration: "45", notes: "" });
+    setShowScheduleForm(false);
+  }
+
+  function renderDayEvents(dateKey: string) {
+    const completed = logsByDate.get(dateKey) ?? [];
+    const planned = scheduledByDate.get(dateKey) ?? [];
+    return <div className="calendar-event-list">
+      {completed.map((log, index) => <article className={`calendar-event completed ${log.type === "Run" ? "run-event" : "strength-event"}`} key={`log-${log.name}-${index}`}><span className="calendar-event-kind">{log.type === "Run" ? "RUN" : "LIFT"} · DONE</span><strong>{log.name}</strong><small>{log.duration} min{log.distance ? ` · ${log.distance} mi` : ""}</small></article>)}
+      {planned.map((session) => <article className={`calendar-event scheduled ${session.type === "Run" ? "run-event" : "strength-event"}`} key={session.id}><span className="calendar-event-kind">{session.time} · PLANNED</span><strong>{session.title}</strong><small>{session.duration} min · {session.type}</small><button className="calendar-delete-event" aria-label={`Remove ${session.title}`} onClick={(event) => { event.stopPropagation(); onDeleteScheduled(session.id); }}><X size={12} /></button></article>)}
+    </div>;
+  }
+
+  const monthCells = (() => {
+    const first = new Date(anchorDate.getFullYear(), anchorDate.getMonth(), 1);
+    const start = new Date(first);
+    start.setDate(start.getDate() - ((start.getDay() + 6) % 7));
+    return Array.from({ length: 42 }, (_, index) => {
+      const date = new Date(start);
+      date.setDate(start.getDate() + index);
+      return date;
+    });
+  })();
+
+  const weekStart = new Date(anchorDate);
+  weekStart.setDate(weekStart.getDate() - ((weekStart.getDay() + 6) % 7));
+  const weekDays = Array.from({ length: 7 }, (_, index) => {
+    const date = new Date(weekStart);
+    date.setDate(weekStart.getDate() + index);
+    return date;
+  });
+
+  return <>
+    <PageHeading eyebrow="YOUR TRAINING SCHEDULE" title="Your calendar." subtitle="Review completed workouts and plan upcoming sessions." />
+    <section className="panel calendar-panel">
+      <div className="calendar-toolbar"><div className="calendar-toolbar-left"><div className="calendar-view-switch">{(["Month", "Week", "Day"] as const).map((option) => <button key={option} className={view === option ? "selected" : ""} aria-pressed={view === option} onClick={() => setView(option)}>{option}</button>)}</div><button className="calendar-today-button" onClick={() => setAnchorDate(new Date())}>Today</button></div><div className="calendar-toolbar-right"><button className="calendar-nav-button" aria-label="Previous period" onClick={() => setAnchorDate((date) => shiftCalendarDate(date, view, -1))}><ChevronLeft size={17} /></button><h2>{formatCalendarHeading(anchorDate, view)}</h2><button className="calendar-nav-button" aria-label="Next period" onClick={() => setAnchorDate((date) => shiftCalendarDate(date, view, 1))}><ChevronRight size={17} /></button><button className="button button-primary calendar-add-button" onClick={() => { setDraft((current) => ({ ...current, date: anchorKey })); setShowScheduleForm(true); }}><CalendarPlus size={15} /> Schedule</button></div></div>
+      {view === "Month" && <div className="calendar-month-grid"><div className="calendar-weekday-row">{["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((day) => <span key={day}>{day}</span>)}</div>{monthCells.map((date) => {
+        const dateKey = localDateKey(date);
+        return <div role="button" tabIndex={0} key={dateKey} className={`calendar-month-day ${date.getMonth() !== anchorDate.getMonth() ? "outside-month" : ""} ${dateKey === localDateKey() ? "is-today" : ""}`} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { setAnchorDate(date); setView("Day"); } }} onClick={() => { setAnchorDate(date); setView("Day"); }}><span className="calendar-day-number">{date.getDate()}</span>{renderDayEvents(dateKey)}</div>;
+      })}</div>}
+      {view === "Week" && <div className="calendar-week-grid">{weekDays.map((date) => {
+        const dateKey = localDateKey(date);
+        return <div role="button" tabIndex={0} key={dateKey} className={`calendar-week-day ${dateKey === localDateKey() ? "is-today" : ""}`} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { setAnchorDate(date); setView("Day"); } }} onClick={() => { setAnchorDate(date); setView("Day"); }}><span className="calendar-day-heading">{new Intl.DateTimeFormat("en-US", { weekday: "short" }).format(date)}<b>{date.getDate()}</b></span>{renderDayEvents(dateKey)}</div>;
+      })}</div>}
+      {view === "Day" && <div className="calendar-day-view"><div className="calendar-day-summary"><span className="eyebrow muted">{new Intl.DateTimeFormat("en-US", { weekday: "long" }).format(anchorDate).toUpperCase()}</span><strong>{anchorDate.getDate()}</strong><span>{new Intl.DateTimeFormat("en-US", { month: "long", year: "numeric" }).format(anchorDate)}</span></div><div className="calendar-day-events">{renderDayEvents(anchorKey)}{!(logsByDate.get(anchorKey)?.length || scheduledByDate.get(anchorKey)?.length) && <div className="calendar-empty-day"><CalendarDays size={25} /><strong>No sessions this day</strong><span>Schedule a workout to add it to your calendar.</span></div>}</div></div>}
+      <div className="calendar-legend"><span><i className="completed-legend" /> Completed workout</span><span><i className="scheduled-legend" /> Scheduled session</span></div>
+    </section>
+    {showScheduleForm && <div className="modal-backdrop" role="presentation" onClick={(event) => { if (event.target === event.currentTarget) setShowScheduleForm(false); }}><section className="small-modal schedule-session-modal" role="dialog" aria-modal="true" aria-label="Schedule a workout"><div className="small-modal-head"><span className="eyebrow muted">PLAN A SESSION</span><button className="icon-button" aria-label="Close" onClick={() => setShowScheduleForm(false)}><X size={19} /></button></div><h2>Schedule a workout.</h2><p>Add a future session to your calendar. You can still adjust the plan when it’s time to train.</p><label className="form-label">SESSION NAME<input autoFocus maxLength={80} value={draft.title} onChange={(event) => setDraft((current) => ({ ...current, title: event.target.value }))} placeholder="e.g. Upper body strength" /></label><div className="schedule-session-fields"><label className="form-label">DATE<input type="date" min={localDateKey()} value={draft.date} onChange={(event) => setDraft((current) => ({ ...current, date: event.target.value }))} /></label><label className="form-label">TIME<input type="time" value={draft.time} onChange={(event) => setDraft((current) => ({ ...current, time: event.target.value }))} /></label></div><div className="schedule-session-fields"><label className="form-label">SESSION TYPE<select value={draft.type} onChange={(event) => setDraft((current) => ({ ...current, type: event.target.value as "Strength" | "Run" }))}><option>Strength</option><option>Run</option></select></label><label className="form-label">DURATION · MIN<input type="number" min="1" max="600" value={draft.duration} onChange={(event) => setDraft((current) => ({ ...current, duration: event.target.value }))} /></label></div><label className="form-label">NOTES <span>OPTIONAL</span><textarea rows={3} maxLength={500} value={draft.notes} onChange={(event) => setDraft((current) => ({ ...current, notes: event.target.value }))} placeholder="Exercises, goals, or anything to remember" /></label><div className="small-modal-actions"><button className="button button-outline" onClick={() => setShowScheduleForm(false)}>Cancel</button><button className="button button-primary" disabled={!draft.title.trim() || !draft.date || draft.date < localDateKey()} onClick={saveSchedule}><CalendarPlus size={15} /> Schedule session</button></div></section></div>}
+  </>;
 }
 
 function getLocal<T>(key: string, fallback: T): T {
@@ -371,6 +536,7 @@ export default function Home() {
   const [tab, setTab] = useState<Tab>("Overview");
   const [equipment, setEquipment] = useState<EquipmentItem[]>(initialEquipment);
   const [logs, setLogs] = useState<Log[]>(starterLogs);
+  const [scheduledSessions, setScheduledSessions] = useState<ScheduledSession[]>([]);
   const [measurements, setMeasurements] = useState<Measurement[]>([]);
   const [runStreak, setRunStreak] = useState<RunStreakData>(starterRunStreak);
   const [hydrated, setHydrated] = useState(false);
@@ -387,6 +553,9 @@ export default function Home() {
   const [exerciseNameDraft, setExerciseNameDraft] = useState("");
   const [exerciseTipDraft, setExerciseTipDraft] = useState("");
   const [exerciseEquipmentDraft, setExerciseEquipmentDraft] = useState<string[]>([]);
+  const [customExercises, setCustomExercises] = useState<Exercise[]>([]);
+  const [isNewExerciseOpen, setIsNewExerciseOpen] = useState(false);
+  const [newExerciseDraft, setNewExerciseDraft] = useState<NewExerciseDraft>(newExerciseDefaults);
   const [routine, setRoutine] = useState<Exercise[]>([]);
   const [generatedRoutine, setGeneratedRoutine] = useState<Exercise[]>([]);
   const [customSessions, setCustomSessions] = useState<SavedCustomSession[]>([]);
@@ -405,6 +574,7 @@ export default function Home() {
   const [runDistance, setRunDistance] = useState(0);
   const [runPace, setRunPace] = useState(0);
   const [equipmentModal, setEquipmentModal] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [newEquipment, setNewEquipment] = useState({ name: "", detail: "" });
   const [mobileMenu, setMobileMenu] = useState(false);
   const [notice, setNotice] = useState("");
@@ -420,6 +590,7 @@ export default function Home() {
         localStorage.setItem(storageKeys.equipment, JSON.stringify(savedEquipment));
       }
       setLogs(getLocal(storageKeys.logs, starterLogs));
+      setScheduledSessions(getLocal<ScheduledSession[]>(storageKeys.scheduledSessions, []));
       setRunStreak(getLocal(storageKeys.runStreak, { ...starterRunStreak, lastRunDate: localDateKey() }));
       const savedMeasurements = getLocal<Measurement[]>(storageKeys.measurements, []);
       setMeasurements(savedMeasurements);
@@ -427,6 +598,7 @@ export default function Home() {
       setCustomSessions(getLocal<SavedCustomSession[]>(storageKeys.customSessions, []));
       setSavedExerciseVideos(getLocal<Record<string, ExerciseVideo>>(storageKeys.exerciseVideos, {}));
       setExerciseEdits(getLocal<Record<string, ExerciseEdit>>(storageKeys.exerciseEdits, {}));
+      setCustomExercises(getLocal<Exercise[]>(storageKeys.customExercises, []));
       setHydrated(true);
     });
     fetch("/api/workouts").then(async (response) => {
@@ -474,12 +646,14 @@ export default function Home() {
   }, []);
   useEffect(() => { if (hydrated) localStorage.setItem(storageKeys.equipment, JSON.stringify(equipment)); }, [equipment, hydrated]);
   useEffect(() => { if (hydrated) localStorage.setItem(storageKeys.logs, JSON.stringify(logs)); }, [logs, hydrated]);
+  useEffect(() => { if (hydrated) localStorage.setItem(storageKeys.scheduledSessions, JSON.stringify(scheduledSessions)); }, [scheduledSessions, hydrated]);
   useEffect(() => { if (hydrated) localStorage.setItem(storageKeys.runStreak, JSON.stringify(runStreak)); }, [runStreak, hydrated]);
   useEffect(() => { if (hydrated) localStorage.setItem(storageKeys.weight, JSON.stringify(bodyWeight)); }, [bodyWeight, hydrated]);
   useEffect(() => { if (hydrated) localStorage.setItem(storageKeys.measurements, JSON.stringify(measurements)); }, [measurements, hydrated]);
   useEffect(() => { if (hydrated) localStorage.setItem(storageKeys.customSessions, JSON.stringify(customSessions)); }, [customSessions, hydrated]);
   useEffect(() => { if (hydrated) localStorage.setItem(storageKeys.exerciseVideos, JSON.stringify(savedExerciseVideos)); }, [savedExerciseVideos, hydrated]);
   useEffect(() => { if (hydrated) localStorage.setItem(storageKeys.exerciseEdits, JSON.stringify(exerciseEdits)); }, [exerciseEdits, hydrated]);
+  useEffect(() => { if (hydrated) localStorage.setItem(storageKeys.customExercises, JSON.stringify(customExercises)); }, [customExercises, hydrated]);
   useEffect(() => {
     if (!timerRunning) return;
     const id = window.setTimeout(() => {
@@ -496,7 +670,7 @@ export default function Home() {
   useEffect(() => { if (!notice) return; const id = window.setTimeout(() => setNotice(""), 3200); return () => window.clearTimeout(id); }, [notice]);
 
   const muscleGroups = ["All exercises", "Abs & Core", "Back", "Biceps", "Chest", "Forearms & Grip", "Glutes", "Shoulders", "Triceps", "Upper Leg", "Lower Leg", "Cardio & Conditioning"];
-  const libraryExercises = useMemo(() => exercises.map((base) => {
+  const libraryExercises = useMemo(() => [...exercises, ...customExercises].map((base) => {
     const edit = exerciseEdits[exerciseKey(base)];
     return {
       base,
@@ -508,7 +682,7 @@ export default function Home() {
       },
       equipmentOptions: edit?.equipmentOptions ?? getExerciseEquipmentOptions(base),
     };
-  }), [exerciseEdits]);
+  }), [exerciseEdits, customExercises]);
   const filteredExercises = useMemo(() => libraryExercises.filter(({ exercise, base }) =>
     (activeMuscle === "All exercises" || exercise.group === activeMuscle) &&
     (!activeEquipment.length || activeEquipment.some((item) => {
@@ -600,7 +774,12 @@ export default function Home() {
   function saveEquipment() {
     if (!newEquipment.name.trim()) return;
     setEquipment((current) => [...current, { name: newEquipment.name.trim(), detail: newEquipment.detail.trim() || "Custom equipment", icon: "custom", custom: true }]);
-    setNewEquipment({ name: "", detail: "" }); setEquipmentModal(false); setNotice("Equipment added to your home setup.");
+    setNewEquipment({ name: "", detail: "" }); setNotice("Equipment added to your home setup.");
+  }
+
+  function scheduleSession(session: ScheduledSession) {
+    setScheduledSessions((current) => [...current, session].sort((a, b) => `${a.date}T${a.time}`.localeCompare(`${b.date}T${b.time}`)));
+    setNotice(`“${session.title}” scheduled for ${dateLabel(session.date)}.`);
   }
   function updateWeight(delta: number) {
     setBodyWeight((value) => Math.max(50, Math.round((value + delta) * 10) / 10));
@@ -612,6 +791,40 @@ export default function Home() {
     fetch("/api/measurements", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ weightLbs: bodyWeight, date: measurement.date }) }).then((response) => {
       if (!response.ok) setNotice("Weigh-in saved on this device. Connect PostgreSQL to sync between devices.");
     }).catch(() => { /* The measurement is retained in local storage. */ });
+  }
+
+  function toggleNewExerciseOption(field: "bodyParts" | "equipment", option: string) {
+    setNewExerciseDraft((current) => ({
+      ...current,
+      [field]: current[field].includes(option)
+        ? current[field].filter((item) => item !== option)
+        : [...current[field], option],
+    }));
+  }
+
+  function saveNewExercise() {
+    const name = newExerciseDraft.name.trim();
+    if (!name || !newExerciseDraft.bodyParts.length || !newExerciseDraft.equipment.length) return;
+    const sets = Math.max(1, Math.min(20, Number.parseInt(newExerciseDraft.sets, 10) || 3));
+    const rest = Math.max(0, Math.min(600, Number.parseInt(newExerciseDraft.rest, 10) || 0));
+    const reps = newExerciseDraft.reps.trim() || "8–12";
+    const newEntries = newExerciseDraft.bodyParts.map((group) => ({
+      name,
+      group,
+      muscle: newExerciseDraft.muscle.trim() || group,
+      equipment: newExerciseDraft.equipment.join(" + "),
+      sets,
+      reps,
+      rest,
+      tip: newExerciseDraft.tip.trim(),
+    } satisfies Exercise));
+    setCustomExercises((current) => [
+      ...current.filter((exercise) => !newEntries.some((entry) => exerciseKey(entry) === exerciseKey(exercise))),
+      ...newEntries,
+    ]);
+    setNewExerciseDraft(newExerciseDefaults);
+    setIsNewExerciseOpen(false);
+    setNotice(`“${name}” added to your exercise library.`);
   }
 
   function openExerciseDetails(baseExercise: Exercise) {
@@ -661,7 +874,7 @@ export default function Home() {
   const weightChange = firstMeasurement && lastMeasurement ? Math.round((lastMeasurement.weight - firstMeasurement.weight) * 10) / 10 : null;
 
   const navItems: { label: Tab; icon: typeof House }[] = [
-    { label: "Overview", icon: House }, { label: "Workouts", icon: Activity }, { label: "Library", icon: Dumbbell }, { label: "Progress", icon: BarChart3 }, { label: "Equipment", icon: SlidersHorizontal },
+    { label: "Overview", icon: House }, { label: "Workouts", icon: Activity }, { label: "Library", icon: Dumbbell }, { label: "Progress", icon: BarChart3 }, { label: "Calendar", icon: CalendarDays },
   ];
 
     return <main className="app-shell">
@@ -678,7 +891,7 @@ export default function Home() {
     </aside>
 
     <section className="main-panel" id="top">
-      <header className="topbar"><div className="topbar-left"><button className="mobile-menu-btn icon-button" aria-label="Open menu" onClick={() => setMobileMenu((value) => !value)}><Menu size={20} /></button><span className="breadcrumb">TRAINING <ChevronRight size={13} /> <strong>{tab.toUpperCase()}</strong></span></div><div className="topbar-actions"><span className="date-display">{todayLabel}</span><button className="icon-button notification-button" aria-label="Notifications"><Bell size={18} /><span /></button><button className="avatar top-avatar" aria-label="Profile">A</button></div></header>
+      <header className="topbar"><div className="topbar-left"><button className="mobile-menu-btn icon-button" aria-label="Open menu" onClick={() => setMobileMenu((value) => !value)}><Menu size={20} /></button><span className="breadcrumb">TRAINING <ChevronRight size={13} /> <strong>{tab.toUpperCase()}</strong></span></div><div className="topbar-actions"><span className="date-display">{todayLabel}</span><button className="avatar top-avatar" aria-label="Open settings" title="Settings" onClick={() => setSettingsOpen(true)}>A</button></div></header>
 
       <div className="page-content">
         {tab === "Overview" && <>
@@ -695,15 +908,20 @@ export default function Home() {
 
         {tab === "Workouts" && <><PageHeading eyebrow="MADE FOR YOUR HOME GYM" title="Your training plan." subtitle="Thoughtful sessions, matched to your equipment, schedule, and energy." /><section className="workout-builder panel"><div className="builder-heading"><div className="builder-icon"><Sparkles size={19} /></div><div><span className="eyebrow muted">QUICK SESSION BUILDER</span><h3>How much time have you got?</h3></div></div><div className="time-options">{[20, 30, 45, 60].map((mins) => <button key={mins} onClick={() => { setTimeAvailable(mins); setGeneratedRoutine([]); }} className={timeAvailable === mins ? "selected" : ""}>{mins}<span> min</span></button>)}</div><div className="setup-note"><span className="live-dot" /> PowerBlock barbell, dumbbells, and curl bar share one weight set. We group exercises by implement, and every load adjusts in 2.5 lb increments.</div><button className="button button-primary build-button" onClick={createRoutine}><Sparkles size={15} /> Build my session <ArrowRight size={15} /></button></section><CustomSessionBuilder sessions={customSessions} libraryExercises={libraryExercises} name={customSessionName} setName={setCustomSessionName} selectedExercises={customSessionExercises} updateExercise={updateCustomExercise} removeExercise={(index) => setCustomSessionExercises((current) => current.filter((_, itemIndex) => itemIndex !== index))} addExercise={addCustomExercise} onSave={saveCustomSession} onStart={startCustomSession} onLoad={loadCustomSession} onDelete={(id) => setCustomSessions((current) => current.filter((session) => session.id !== id))} />{generatedRoutine.length > 0 && <section className="panel generated-panel"><div className="panel-heading"><div><div className="eyebrow muted">YOUR SESSION · {timeAvailable} MINUTES</div><h3>{workoutName}</h3></div><button className="button button-primary" onClick={() => openWorkout(generatedRoutine, workoutName)}><Play size={14} fill="currentColor" /> Start session</button></div><div className="generated-exercises">{generatedRoutine.map((exercise, index) => <div key={exercise.name}><span className="generated-index">{String(index + 1).padStart(2, "0")}</span><strong>{exercise.name}</strong><span>{exercise.equipment}</span><span>{exercise.sets} × {exercise.reps}</span></div>)}</div></section>}<div className="routine-section-heading"><div><div className="eyebrow muted">YOUR 4-WEEK FOUNDATION</div><h2>A plan you can stick with.</h2><p>Alternate strength and low-impact cardio. Rest or walk on off days—recovery counts.</p></div><span className="plan-badge"><ShieldCheck size={14} /> Beginner-friendly</span></div><div className="routine-grid"><RoutineCard number="01" title="Full body A" desc="A thoughtful, balanced strength session." duration="~35–45 min" exercisesList={routineA} onStart={() => openWorkout(groupExercisesBySharedImplement(exercises.filter((exercise) => routineA.includes(exercise.name))), "Full body A")} /><RoutineCard number="02" title="Full body B" desc="Different angles, same steady progress." duration="~35–45 min" exercisesList={routineB} onStart={() => openWorkout(groupExercisesBySharedImplement(exercises.filter((exercise) => routineB.includes(exercise.name))), "Full body B")} /><RoutineCard number="03" title="Recovery & cardio" desc="Gentle movement counts, too." duration="~20–30 min" exercisesList={["Treadmill easy run", "Dead bug", "Plank"]} onStart={() => openWorkout(exercises.filter((exercise) => exercise.kind === "run" || ["Dead bug", "Plank"].includes(exercise.name)), "Recovery & cardio")} /></div><section className="panel workout-tip"><ShieldCheck size={15} /><span>Start light and add weight only when the movement feels comfortable and controlled.</span></section></>}
 
-        {tab === "Library" && <><PageHeading eyebrow="MOVE WELL, GET STRONGER" title="The movement library." subtitle="Simple, practical exercise guides for the equipment you actually own." /><div className="library-toolbar"><label className="search-box"><Search size={16} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search exercises, muscles, equipment…" /><kbd>⌘ K</kbd></label><span className="result-count">{filteredExercises.length} movements</span></div><div className="library-filters"><div className="library-filter-group"><span className="library-filter-label">BODY PART</span><div className="filter-chips">{muscleGroups.map((group) => <button key={group} className={activeMuscle === group ? "selected" : ""} onClick={() => setActiveMuscle(group)}>{group}</button>)}</div></div><div className="library-filter-group"><div className="library-filter-heading"><span className="library-filter-label">EQUIPMENT <span>· SELECT ANY</span></span>{activeEquipment.length > 0 && <button className="clear-equipment-filters" onClick={() => setActiveEquipment([])}>Clear ({activeEquipment.length})</button>}</div><div className="filter-chips equipment-filter-chips">{libraryEquipmentOptions.map((item) => <button key={item} aria-pressed={activeEquipment.includes(item)} className={activeEquipment.includes(item) ? "selected" : ""} onClick={() => setActiveEquipment((current) => current.includes(item) ? current.filter((value) => value !== item) : [...current, item])}>{item}</button>)}</div></div></div><div className="exercise-grid">{filteredExercises.map(({ exercise, base }, index) => <button className="exercise-card" key={`${exerciseKey(base)}-${index}`} onClick={() => openExerciseDetails(base)}><div className={`exercise-art ${exercise.group === "Cardio & Conditioning" ? "art-cardio" : exercise.group === "Upper Leg" || exercise.group === "Lower Leg" || exercise.group === "Glutes" ? "art-legs" : exercise.group === "Abs & Core" ? "art-core" : ""}`}><span className="art-overline">{exercise.group.toUpperCase()}</span><span className="art-figure"><Dumbbell size={30} strokeWidth={1.3} /></span><span className="art-muscle">{exercise.muscle}</span><span className="art-play"><Play size={13} fill="currentColor" /></span></div><div className="exercise-card-info"><strong>{exercise.name}</strong><span>{exercise.equipment} <i /> {exercise.sets} {exercise.kind === "run" ? "block" : "sets"} · {exercise.reps}</span></div><ArrowUpRight size={16} className="exercise-open" /></button>)}</div>{filteredExercises.length === 0 && <div className="empty-state"><Search size={24} /><strong>No exercises found.</strong><span>Try a different muscle, lift, or piece of equipment.</span></div>}</>}
+        {tab === "Library" && <><PageHeading eyebrow="MOVE WELL, GET STRONGER" title="The movement library." subtitle="Simple, practical exercise guides for the equipment you actually own." /><div className="library-toolbar"><label className="search-box"><Search size={16} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search exercises, muscles, equipment…" /><kbd>⌘ K</kbd></label><span className="result-count">{filteredExercises.length} movements</span><button className="button button-primary library-add-exercise" onClick={() => setIsNewExerciseOpen(true)}><Plus size={14} /> New exercise</button></div><div className="library-filters"><div className="library-filter-group"><span className="library-filter-label">BODY PART</span><div className="filter-chips">{muscleGroups.map((group) => <button key={group} className={activeMuscle === group ? "selected" : ""} onClick={() => setActiveMuscle(group)}>{group}</button>)}</div></div><div className="library-filter-group"><div className="library-filter-heading"><span className="library-filter-label">EQUIPMENT <span>· SELECT ANY</span></span>{activeEquipment.length > 0 && <button className="clear-equipment-filters" onClick={() => setActiveEquipment([])}>Clear ({activeEquipment.length})</button>}</div><div className="filter-chips equipment-filter-chips">{libraryEquipmentOptions.map((item) => <button key={item} aria-pressed={activeEquipment.includes(item)} className={activeEquipment.includes(item) ? "selected" : ""} onClick={() => setActiveEquipment((current) => current.includes(item) ? current.filter((value) => value !== item) : [...current, item])}>{item}</button>)}</div></div></div><div className="exercise-grid">{filteredExercises.map(({ exercise, base, equipmentOptions }, index) => {
+        const hasEmbeddedVideo = Boolean(base.videoId || savedExerciseVideos[base.name]?.id);
+        return <button className="exercise-card" key={exerciseKey(base) + "-" + index} onClick={() => openExerciseDetails(base)}><div className={"exercise-card-info art-" + categoryAssetKey(exercise.group)}><div className="exercise-card-heading"><strong className="exercise-card-title">{exercise.name}</strong><span className={"art-play " + (hasEmbeddedVideo ? "has-embedded-video" : "needs-video")} aria-label={hasEmbeddedVideo ? "Exercise video available" : "Exercise video not saved yet"}><Play size={13} fill="currentColor" /></span></div><div className="exercise-card-section"><span className="exercise-body-part-icon"><LibraryCategoryIcon category="body_parts" name={exercise.group} size={48} showAsset /><span className="body-part-name">{exercise.group}</span></span></div><div className="exercise-card-section equipment-card-section"><span className="exercise-equipment-list">{equipmentOptions.map((option) => <span className="exercise-equipment-item" key={option}><LibraryCategoryIcon category="equipment" name={option} size={12} /><span>{option}</span></span>)}</span></div><span className="exercise-card-meta">{exercise.muscle} <i /> {exercise.sets} {exercise.kind === "run" ? "block" : "sets"} · {exercise.reps}</span></div><ArrowUpRight size={16} className="exercise-open" /></button>;
+      })}</div>{filteredExercises.length === 0 && <div className="empty-state"><Search size={24} /><strong>No exercises found.</strong><span>Try a different muscle, lift, or piece of equipment.</span></div>}</>}
 
         {tab === "Progress" && <><PageHeading eyebrow="THE LONG VIEW" title="Progress takes practice." subtitle="Track the trends. Celebrate the habits. Your health is more than a number on a scale." /><section className="progress-top-stats"><article className="panel weight-edit-card"><span className="eyebrow muted">CURRENT BODY WEIGHT</span><div className="weight-display">{bodyWeight}<span> lbs</span></div><div className="weight-adjust"><button onClick={() => updateWeight(-0.5)} aria-label="Decrease weight by half a pound">−</button><span>{measurements.some((item) => item.date === localDateKey()) ? "Update today’s weigh-in" : "Adjust, then log today"}</span><button onClick={() => updateWeight(0.5)} aria-label="Increase weight by half a pound">+</button><button className="weight-save" onClick={logBodyWeight}><Check size={14} /> Log</button></div><div className="progress-note"><CircleHelp size={14} /> Weigh-ins save privately on this device. No pressure to weigh in daily.</div></article><StreakTracker logs={logs} runStreak={runStreak} exerciseEdits={exerciseEdits} /><article className="panel progress-insight sessions-insight"><span className="insight-icon blue-icon"><Activity size={20} /></span><span className="eyebrow muted">TRAINING ADDS UP</span><strong>{logs.length} session{logs.length === 1 ? "" : "s"} logged</strong><p>That’s {durationTotal} minutes spent showing up for yourself.</p><span className="illustrative-pill">{strengthSessions} strength · {logs.filter((log) => log.type === "Run").length} cardio</span></article></section><section className="panel full-chart-panel"><div className="panel-heading"><div><div className="eyebrow muted">BODY WEIGHT · LBS</div><h3>Your weigh-ins, over time</h3></div><span className="chart-window">{measurements.length} logged</span></div><div className="full-chart-summary"><span>{firstMeasurement ? `${firstMeasurement.weight.toFixed(1)} lb` : "—"} <small>first weigh-in</small></span><ArrowRight size={15} /><span>{lastMeasurement ? `${lastMeasurement.weight.toFixed(1)} lb` : "—"} <small>most recent</small></span></div><div className="full-chart"><ProgressChart measurements={measurements} /></div><div className="chart-legend"><span><i /> Your logged body weight</span><span className="chart-disclaimer">Personal weigh-ins stored locally on this device</span></div></section><ExerciseProgressPanel movements={exerciseProgress} selectedName={selectedProgressExercise} onSelect={setSelectedProgressExercise} /><section className="panel progress-note-card"><ShieldCheck size={18} /><div><strong>Health is the goal—not a perfect graph.</strong><span>For long-term blood-pressure and health goals, pair gradual activity with guidance from your healthcare professional. This app does not track or diagnose blood pressure.</span></div></section></>}
 
-        {tab === "Equipment" && <><PageHeading eyebrow="YOUR HOME GYM, YOUR RULES" title="Your equipment." subtitle="Routines are built around what you have—and how you like to train." /><section className="equipment-summary panel"><div className="equipment-summary-icon"><Dumbbell size={19} /></div><div><strong>Your personal training setup</strong><span>{equipment.length} pieces of gear · one shared PowerBlock weight set · 2.5 lb increments on all three implements</span></div><span className="setup-ready"><i /> Ready</span></section><div className="equipment-heading"><div><div className="eyebrow muted">WHAT YOU TRAIN WITH</div><h2>Home gym inventory</h2></div><button className="button button-outline" onClick={() => setEquipmentModal(true)}><Plus size={15} /> Add equipment</button></div><div className="equipment-grid">{equipment.map((item, index) => <EquipmentCard key={`${item.name}-${index}`} item={item} onRemove={() => { setEquipment((current) => current.filter((_, i) => i !== index)); setNotice("Custom equipment removed."); }} />)}</div><section className="panel shared-plates-card"><span className="plates-icon"><Settings2 size={19} /></span><div><div className="eyebrow muted">SMART SESSION DESIGN</div><h3>One shared PowerBlock weight set.</h3><p>Your PowerBlock barbell, dumbbells, and curl bar all use the same weights, so only one implement can be loaded at a time. Every implement adjusts in 2.5 lb increments. Workout plans group exercises by implement to reduce swaps.</p></div><span className="smart-badge"><Sparkles size={13} /> ACCOUNTED FOR</span></section></>}
+        {tab === "Calendar" && <CalendarView logs={logs} scheduledSessions={scheduledSessions} onSchedule={scheduleSession} onDeleteScheduled={(id) => setScheduledSessions((current) => current.filter((session) => session.id !== id))} />}
       </div>
       <footer className="app-footer"><span><DumbbellMark size={19} /> FORMARIC<span className="footer-period">.</span></span><span>Built for your long game.</span><button onClick={() => setNotice("For medical advice, consult your healthcare professional.")}>Training is personal. Listen to your body.</button></footer>
-      <nav className="mobile-bottom-nav" aria-label="Mobile navigation">{navItems.slice(0, 5).map(({ label, icon: Icon }) => <button key={label} onClick={() => setTab(label)} className={tab === label ? "active" : ""}><Icon size={19} /><span>{label === "Overview" ? "Home" : label === "Workouts" ? "Train" : label}</span></button>)}</nav>
+      <nav className="mobile-bottom-nav" aria-label="Mobile navigation">{navItems.map(({ label, icon: Icon }) => <button key={label} onClick={() => setTab(label)} className={tab === label ? "active" : ""}><Icon size={19} /><span>{label === "Overview" ? "Home" : label === "Workouts" ? "Train" : label}</span></button>)}</nav>
     </section>
+
+    {settingsOpen && <div className="modal-backdrop settings-backdrop" role="presentation" onClick={(event) => { if (event.target === event.currentTarget) setSettingsOpen(false); }}><section className="settings-modal" role="dialog" aria-modal="true" aria-label="Settings"><header className="modal-header"><div><span className="eyebrow muted">PREFERENCES & EQUIPMENT</span><h2>Settings</h2></div><button className="icon-button" aria-label="Close settings" onClick={() => setSettingsOpen(false)}><X size={20} /></button></header><div className="settings-content"><PageHeading eyebrow="YOUR HOME GYM, YOUR RULES" title="Your equipment." subtitle="Routines are built around what you have—and how you like to train." /><section className="equipment-summary panel"><div className="equipment-summary-icon"><Dumbbell size={19} /></div><div><strong>Your personal training setup</strong><span>{equipment.length} pieces of gear · one shared PowerBlock weight set · 2.5 lb increments on all three implements</span></div><span className="setup-ready"><i /> Ready</span></section><div className="equipment-heading"><div><div className="eyebrow muted">WHAT YOU TRAIN WITH</div><h2>Home gym inventory</h2></div><button className="button button-outline" onClick={() => setEquipmentModal(true)}><Plus size={15} /> Add equipment</button></div><div className="equipment-grid">{equipment.map((item, index) => <EquipmentCard key={`${item.name}-${index}`} item={item} onRemove={() => { setEquipment((current) => current.filter((_, i) => i !== index)); setNotice("Custom equipment removed."); }} />)}</div><section className="panel shared-plates-card"><span className="plates-icon"><Settings2 size={19} /></span><div><div className="eyebrow muted">SMART SESSION DESIGN</div><h3>One shared PowerBlock weight set.</h3><p>Your PowerBlock barbell, dumbbells, and curl bar all use the same weights, so only one implement can be loaded at a time. Every implement adjusts in 2.5 lb increments. Workout plans group exercises by implement to reduce swaps.</p></div><span className="smart-badge"><Sparkles size={13} /> ACCOUNTED FOR</span></section></div></section></div>}
 
     {notice && <div className="toast"><span><Check size={15} /></span>{notice}<button aria-label="Dismiss" onClick={() => setNotice("")}><X size={15} /></button></div>}
 
@@ -711,7 +929,8 @@ export default function Home() {
 
     {selectedExercise && <div className="modal-backdrop" role="presentation" onClick={(event) => { if (event.target === event.currentTarget) { setSelectedExercise(null); setIsEditingExercise(false); } }}><section className="exercise-modal" role="dialog" aria-modal="true" aria-label={selectedExercise.name}><button className="exercise-modal-close icon-button" aria-label="Close exercise details" onClick={() => setSelectedExercise(null)}><X size={19} /></button><MovementVideo key={selectedExerciseBaseName} exercise={selectedExercise} lookupName={selectedExerciseBaseName} savedVideo={savedExerciseVideos[selectedExerciseBaseName]} onSaveVideo={(video) => setSavedExerciseVideos((current) => ({ ...current, [selectedExerciseBaseName]: video }))} /><div className="exercise-modal-copy"><span className="eyebrow muted">{selectedExercise.group.toUpperCase()} · {selectedExercise.muscle.toUpperCase()}</span><div className="exercise-title-row"><h2>{selectedExercise.name}</h2><button className="exercise-edit-toggle" onClick={() => setIsEditingExercise((editing) => !editing)}><Settings2 size={14} /> {isEditingExercise ? "Close editor" : "Edit details"}</button></div><div className="detail-chips"><span><Dumbbell size={14} /> {selectedExercise.equipment}</span><span><Activity size={14} /> {selectedExercise.sets} × {selectedExercise.reps}</span>{selectedExercise.rest > 0 && <span><Timer size={14} /> {selectedExercise.rest}s rest</span>}</div>{isEditingExercise ? <div className="exercise-edit-form"><label className="form-label">EXERCISE NAME<input autoFocus maxLength={100} value={exerciseNameDraft} onChange={(event) => setExerciseNameDraft(event.target.value)} /></label><fieldset className="exercise-equipment-field"><legend>NEEDED EQUIPMENT <span>Select all that work for this lift</span></legend><div className="exercise-equipment-options">{libraryEquipmentOptions.map((option) => <button key={option} type="button" aria-pressed={exerciseEquipmentDraft.includes(option)} className={exerciseEquipmentDraft.includes(option) ? "selected" : ""} onClick={() => setExerciseEquipmentDraft((current) => current.includes(option) ? current.filter((item) => item !== option) : [...current, option])}>{exerciseEquipmentDraft.includes(option) && <Check size={12} />}{option}</button>)}</div>{exerciseEquipmentDraft.length === 0 && <small className="exercise-equipment-error">Select at least one equipment option.</small>}</fieldset><label className="form-label">A FEW CUES TO GET STARTED<textarea maxLength={1000} rows={4} value={exerciseTipDraft} onChange={(event) => setExerciseTipDraft(event.target.value)} /></label><div className="exercise-edit-actions"><button className="button button-outline" onClick={cancelExerciseEdit}>Cancel</button><button className="button button-primary" onClick={saveExerciseEdit} disabled={!exerciseNameDraft.trim() || !exerciseEquipmentDraft.length}><Check size={15} /> Save changes</button></div></div> : <div className="how-to"><span className="eyebrow muted">A FEW CUES TO GET STARTED</span><p>{selectedExercise.tip || "No cues added yet."}</p><span className="safety-note"><ShieldCheck size={15} /> Start light and use a comfortable range of motion.</span></div>}<button className="button button-primary full-button" onClick={() => { const exercise = selectedExercise; setSelectedExercise(null); openWorkout([exercise], exercise.name); }}>Add to a workout <Plus size={15} /></button></div></section></div>}
 
-    {equipmentModal && <div className="modal-backdrop" role="presentation" onClick={(event) => { if (event.target === event.currentTarget) setEquipmentModal(false); }}><section className="small-modal" role="dialog" aria-modal="true" aria-label="Add equipment"><div className="small-modal-head"><span className="eyebrow muted">EXPAND YOUR HOME GYM</span><button className="icon-button" aria-label="Close" onClick={() => setEquipmentModal(false)}><X size={19} /></button></div><h2>Add your equipment.</h2><p>Add the gear you have. Your updated setup is saved on this device.</p><label className="form-label">EQUIPMENT NAME<input autoFocus value={newEquipment.name} onChange={(event) => setNewEquipment((item) => ({ ...item, name: event.target.value }))} placeholder="e.g. Kettlebell" /></label><label className="form-label">DETAILS <span>OPTIONAL</span><input value={newEquipment.detail} onChange={(event) => setNewEquipment((item) => ({ ...item, detail: event.target.value }))} placeholder="e.g. 20 lb cast iron" onKeyDown={(event) => { if (event.key === "Enter") saveEquipment(); }} /></label><div className="small-modal-actions"><button className="button button-outline" onClick={() => setEquipmentModal(false)}>Cancel</button><button className="button button-primary" onClick={saveEquipment} disabled={!newEquipment.name.trim()}><Plus size={15} /> Add equipment</button></div></section></div>}
+    {isNewExerciseOpen && <div className="modal-backdrop" role="presentation" onClick={(event) => { if (event.target === event.currentTarget) setIsNewExerciseOpen(false); }}><section className="small-modal new-exercise-modal" role="dialog" aria-modal="true" aria-label="Create a new exercise"><div className="small-modal-head"><span className="eyebrow muted">GROW YOUR MOVEMENT LIBRARY</span><button className="icon-button" aria-label="Close" onClick={() => setIsNewExerciseOpen(false)}><X size={19} /></button></div><h2>Add a new exercise.</h2><p>Choose the body parts and equipment so it appears in the right Library filters and Workouts categories.</p><label className="form-label">EXERCISE NAME<input autoFocus maxLength={100} value={newExerciseDraft.name} onChange={(event) => setNewExerciseDraft((current) => ({ ...current, name: event.target.value }))} placeholder="e.g. Kettlebell swing" /></label><label className="form-label">MUSCLE FOCUS <span>OPTIONAL</span><input maxLength={80} value={newExerciseDraft.muscle} onChange={(event) => setNewExerciseDraft((current) => ({ ...current, muscle: event.target.value }))} placeholder="e.g. Glutes ? hamstrings" /></label><fieldset className="exercise-equipment-field new-exercise-options"><legend>BODY PARTS <span>Select all that apply</span></legend><div className="exercise-equipment-options">{muscleGroups.filter((group) => group !== "All exercises").map((group) => <button key={group} type="button" aria-pressed={newExerciseDraft.bodyParts.includes(group)} className={newExerciseDraft.bodyParts.includes(group) ? "selected" : ""} onClick={() => toggleNewExerciseOption("bodyParts", group)}>{newExerciseDraft.bodyParts.includes(group) && <Check size={12} />}{group}</button>)}</div>{!newExerciseDraft.bodyParts.length && <small className="exercise-equipment-error">Select at least one body part.</small>}</fieldset><fieldset className="exercise-equipment-field new-exercise-options"><legend>EQUIPMENT <span>Select all that apply</span></legend><div className="exercise-equipment-options">{libraryEquipmentOptions.map((option) => <button key={option} type="button" aria-pressed={newExerciseDraft.equipment.includes(option)} className={newExerciseDraft.equipment.includes(option) ? "selected" : ""} onClick={() => toggleNewExerciseOption("equipment", option)}>{newExerciseDraft.equipment.includes(option) && <Check size={12} />}{option}</button>)}</div>{!newExerciseDraft.equipment.length && <small className="exercise-equipment-error">Select at least one equipment option.</small>}</fieldset><label className="form-label">A FEW CUES TO GET STARTED <span>OPTIONAL</span><textarea maxLength={1000} rows={3} value={newExerciseDraft.tip} onChange={(event) => setNewExerciseDraft((current) => ({ ...current, tip: event.target.value }))} placeholder="Add a helpful form cue" /></label><div className="new-exercise-targets"><label className="form-label">SETS<input type="number" min="1" max="20" value={newExerciseDraft.sets} onChange={(event) => setNewExerciseDraft((current) => ({ ...current, sets: event.target.value }))} /></label><label className="form-label">REPS<input value={newExerciseDraft.reps} maxLength={16} onChange={(event) => setNewExerciseDraft((current) => ({ ...current, reps: event.target.value }))} /></label><label className="form-label">REST ? SEC<input type="number" min="0" max="600" step="15" value={newExerciseDraft.rest} onChange={(event) => setNewExerciseDraft((current) => ({ ...current, rest: event.target.value }))} /></label></div><div className="small-modal-actions"><button className="button button-outline" onClick={() => { setIsNewExerciseOpen(false); setNewExerciseDraft(newExerciseDefaults); }}>Cancel</button><button className="button button-primary" onClick={saveNewExercise} disabled={!newExerciseDraft.name.trim() || !newExerciseDraft.bodyParts.length || !newExerciseDraft.equipment.length}><Plus size={15} /> Add exercise</button></div></section></div>}
+    {settingsOpen && equipmentModal && <div className="modal-backdrop equipment-settings-backdrop" role="presentation" onClick={(event) => { if (event.target === event.currentTarget) setEquipmentModal(false); }}><section className="small-modal" role="dialog" aria-modal="true" aria-label="Add equipment"><div className="small-modal-head"><span className="eyebrow muted">EXPAND YOUR HOME GYM</span><button className="icon-button" aria-label="Close" onClick={() => setEquipmentModal(false)}><X size={19} /></button></div><h2>Add your equipment.</h2><p>Add the gear you have. Your updated setup is saved on this device.</p><label className="form-label">EQUIPMENT NAME<input autoFocus value={newEquipment.name} onChange={(event) => setNewEquipment((item) => ({ ...item, name: event.target.value }))} placeholder="e.g. Kettlebell" /></label><label className="form-label">DETAILS <span>OPTIONAL</span><input value={newEquipment.detail} onChange={(event) => setNewEquipment((item) => ({ ...item, detail: event.target.value }))} placeholder="e.g. 20 lb cast iron" onKeyDown={(event) => { if (event.key === "Enter") saveEquipment(); }} /></label><div className="small-modal-actions"><button className="button button-outline" onClick={() => setEquipmentModal(false)}>Cancel</button><button className="button button-primary" onClick={saveEquipment} disabled={!newEquipment.name.trim()}><Plus size={15} /> Add equipment</button></div></section></div>}
   </main>;
 }
 
