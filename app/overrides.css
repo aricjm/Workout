@@ -174,6 +174,20 @@
 .exercise-equipment-error{display:block;margin-top:7px;color:#f19281;font-size:8px}
 @media(max-width:480px){.exercise-equipment-field{padding:8px}.exercise-equipment-options{gap:4px}.exercise-equipment-options button{min-height:30px;padding:0 6px}}
 
+/* Create and save custom Library exercises. */
+.library-add-exercise{display:inline-flex;flex:0 0 auto;align-items:center;gap:6px;min-height:36px;margin-left:auto;padding:0 11px;font-size:9px;white-space:nowrap}
+.new-exercise-modal{width:min(560px,100%);padding:20px}
+.new-exercise-modal .small-modal-head{display:flex;align-items:center;justify-content:space-between}
+.new-exercise-modal .form-label{margin-top:11px}
+.new-exercise-modal .form-label input{width:100%}
+.new-exercise-modal .form-label textarea{width:100%;min-height:72px;resize:vertical;padding:9px 10px;border:1px solid #3b3e36;border-radius:4px;background:#11130f;color:#e7e8df;font:11px/1.5 var(--sans);letter-spacing:0}
+.new-exercise-modal .form-label textarea:focus{border-color:#889b57;outline:none}
+.new-exercise-options{margin-top:13px}
+.new-exercise-targets{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.new-exercise-targets .form-label{min-width:0}
+.new-exercise-modal .small-modal-actions{margin-top:16px}
+@media(max-width:600px){.library-add-exercise{min-height:32px;margin-left:0;padding:0 8px;font-size:8px}.new-exercise-modal{padding:15px}.new-exercise-targets{gap:7px}.new-exercise-modal .exercise-equipment-options{gap:4px}}
+
 /* Editable Library exercise details */
 .exercise-title-row{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:6px}
 .exercise-title-row h2{min-width:0;margin:0!important;overflow-wrap:anywhere}
@@ -185,3 +199,97 @@
 .exercise-edit-form textarea:focus{border-color:#889b57;outline:none}
 .exercise-edit-actions{display:flex;justify-content:flex-end;gap:8px;padding-top:2px}
 @media(max-width:480px){.exercise-title-row{align-items:flex-start}.exercise-edit-toggle{min-height:27px;padding:0 6px;font-size:8px}}
+
+/* Placeholder image treatment for Library body-part and equipment art. */
+.exercise-art{height:140px;background:radial-gradient(ellipse at 50% 84%,#342226 0%,#21191b 53%,#171715 100%)}
+.exercise-art.art-cardio-conditioning,.exercise-art.art-lower-leg{background:radial-gradient(ellipse at 50% 84%,#263547 0%,#1c252b 53%,#17191a 100%)}
+.exercise-art.art-abs-and-core,.exercise-art.art-shoulders{background:radial-gradient(ellipse at 50% 84%,#35263d 0%,#28202f 53%,#1a171c 100%)}
+.exercise-art.art-back,.exercise-art.art-biceps,.exercise-art.art-chest,.exercise-art.art-forearms-grip,.exercise-art.art-glutes,.exercise-art.art-triceps{background:radial-gradient(ellipse at 50% 84%,#3b2226 0%,#251a1b 53%,#1b1617 100%)}
+.art-overline{top:10px;left:11px;display:flex;align-items:center;gap:6px;color:#c0c1b5;font:8px var(--mono);letter-spacing:.65px}
+.library-category-icon{display:inline-grid;flex:0 0 auto;place-items:center;border:1px solid currentColor;border-radius:4px}
+.body-part-icon-placeholder{width:21px;height:21px;border-color:#f0445255;background:#f0445212;color:#ffadb2}
+.equipment-icon-placeholder{width:19px;height:19px;border-color:#b5c68c44;background:#b5c68c0d;color:#c4d69c}
+.art-figure{width:68px;height:68px;border-color:#f0445266;background:#f0445210;color:#ffb0b4}
+.art-figure .library-category-icon{width:auto;height:auto;border:0;background:transparent;color:inherit}
+.art-play{z-index:2}
+.exercise-card-info{gap:7px;padding:11px 31px 12px 12px}
+.exercise-equipment-list{display:flex;flex-wrap:wrap;gap:5px;overflow:visible!important;white-space:normal!important}
+.exercise-equipment-item{display:inline-flex;align-items:center;gap:4px;min-width:0;padding:3px 5px;border:1px solid #30352b;border-radius:3px;background:#141612;color:#b8bbaf;font-size:7px}
+.exercise-equipment-item>span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.exercise-card-info>span.exercise-card-meta{overflow:hidden;color:#888c81;font-size:7px;text-overflow:ellipsis;white-space:nowrap}
+@media(max-width:760px){.exercise-art{height:126px}.exercise-equipment-list{gap:4px}.exercise-equipment-item{font-size:6.5px}}
+
+/* Library cards: name first, then body-part and equipment icon sections. */
+.exercise-card-info{position:relative;display:grid;grid-template-columns:minmax(0,1fr);gap:0;min-height:174px;padding:12px 42px 12px 12px;background:radial-gradient(ellipse at 50% 105%,#342226 0%,#21191b 55%,#171715 100%)}
+.exercise-card-info.art-cardio-conditioning,.exercise-card-info.art-lower-leg{background:radial-gradient(ellipse at 50% 105%,#263547 0%,#1c252b 55%,#17191a 100%)}
+.exercise-card-info.art-abs-and-core,.exercise-card-info.art-shoulders{background:radial-gradient(ellipse at 50% 105%,#35263d 0%,#28202f 55%,#1a171c 100%)}
+.exercise-card-info.art-back,.exercise-card-info.art-biceps,.exercise-card-info.art-chest,.exercise-card-info.art-forearms-grip,.exercise-card-info.art-glutes,.exercise-card-info.art-triceps{background:radial-gradient(ellipse at 50% 105%,#3b2226 0%,#251a1b 55%,#1b1617 100%)}
+.exercise-card-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;min-width:0;margin-bottom:8px}
+.exercise-card-title{min-width:0;overflow:hidden;font-size:11px!important;text-overflow:ellipsis;white-space:nowrap}
+.exercise-card-section{display:grid;grid-template-columns:minmax(0,1fr);align-items:stretch;gap:8px;min-width:0;padding:8px 0 0;border-top:1px solid #ffffff10}
+.exercise-body-part-icon{display:flex;align-items:center;justify-content:center;gap:12px;min-width:0;min-height:93px;padding:9px;border:1px solid #30352b;border-radius:4px;background:#141612}
+.exercise-body-part-icon .library-category-icon{display:flex;flex:0 0 78px;width:78px;height:78px;align-items:center;justify-content:center;overflow:visible;border:0;background:transparent;color:#ffadb2}
+.library-category-image{display:block;width:auto;height:76px;object-fit:contain;object-position:center}
+.body-part-name{min-width:0;color:#b8bbaf;font-size:9px;font-weight:550;text-align:left}
+.library-category-image.equipment-category-image{width:18px;height:18px;object-fit:contain}
+.equipment-icon-placeholder:has(.equipment-category-image){width:19px;height:19px;overflow:hidden;border-color:transparent;background:transparent;color:inherit}
+.equipment-card-section{align-items:stretch}
+.exercise-equipment-list{display:grid;grid-template-columns:minmax(0,1fr);align-items:stretch;gap:6px;min-height:0;overflow:visible!important;white-space:normal!important}
+.exercise-equipment-item{display:flex;width:100%;min-height:67px;align-items:center;justify-content:center;gap:9px;padding:8px;border:1px solid #30352b;border-radius:4px;background:#141612;color:#b8bbaf;font-size:8px}
+.exercise-equipment-item .library-category-icon:has(.equipment-category-image){width:52px;height:52px;flex:0 0 52px;border:0;background:transparent}
+.exercise-equipment-item .library-category-image.equipment-category-image{width:48px;height:48px;max-width:100%;max-height:100%;object-fit:contain}
+.exercise-equipment-item>span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.exercise-card-info>span.exercise-card-meta{grid-row:auto;overflow:hidden;margin-top:8px;padding-top:7px;border-top:1px solid #ffffff10;color:#888c81;font-size:7px;text-overflow:ellipsis;white-space:nowrap}
+.art-play{display:inline-flex;flex:0 0 auto;align-items:center;gap:5px;max-width:139px;padding:4px 7px;border:1px solid #494b41;border-radius:4px;background:#171914d9;color:#a8aa9f;font-size:6px;line-height:1.2;letter-spacing:.25px;transition:background .16s,color .16s,border-color .16s,box-shadow .16s}
+.art-play-icon{display:grid;flex:0 0 auto;place-items:center;width:18px;height:18px;border:1px solid currentColor;border-radius:50%}
+.art-play-label{max-width:96px;white-space:normal}
+.art-play.needs-video{color:#a8aa9f}
+.art-play.has-embedded-video{border-color:#f04452;background:#f04452;color:#171311;box-shadow:0 0 14px #f0445240}
+.exercise-card:hover .art-play.needs-video{border-color:#9b5556;color:#efb1b3}
+.exercise-card:hover .art-play.has-embedded-video{background:#ff5966;color:#171311}
+.exercise-open{z-index:3}
+@media(max-width:760px){.exercise-card-info{min-height:168px;padding:10px}.exercise-card-section{grid-template-columns:minmax(0,1fr);gap:5px}.exercise-card-title{font-size:10px!important}.exercise-body-part-icon{min-height:76px;padding:7px;gap:9px}.exercise-body-part-icon .library-category-icon{flex-basis:62px;width:62px;height:62px}.exercise-body-part-icon .library-category-image{height:60px}.body-part-name{font-size:8px}.art-play{max-width:112px;padding:3px 5px;font-size:5px}.art-play-label{max-width:72px}.art-play-icon{width:16px;height:16px}.exercise-equipment-list{gap:5px}.exercise-equipment-item{min-height:59px;font-size:7px}.exercise-equipment-item .library-category-icon:has(.equipment-category-image){width:44px;height:44px;flex-basis:44px}.exercise-equipment-item .library-category-image.equipment-category-image{width:40px;height:40px}}
+
+/* Restore the original compact circular play button; only its color signals video availability. */
+.exercise-card-heading{align-items:center}
+.art-play{display:grid;width:24px;height:24px;max-width:none;padding:0;border:1px solid #797e6740;border-radius:50%;background:#171914a8;color:#92958b}
+.art-play.needs-video{border-color:#797e6740;background:#171914a8;color:#92958b;box-shadow:none}
+.art-play.has-embedded-video{border-color:#f04452;background:#171914a8;color:#f04452;box-shadow:none}
+.art-play-icon{display:contents}
+.art-play-label{display:none}
+.exercise-card:hover .art-play.needs-video{border-color:#999d90;background:#171914a8;color:#b7baae}
+.exercise-card:hover .art-play.has-embedded-video{border-color:#ff5966;background:#171914a8;color:#ff5966}
+@media(max-width:760px){.art-play{width:24px;height:24px;max-width:none;padding:0}.art-play-icon{width:auto;height:auto;border:0}}
+
+/* Keep every Library icon tile and image frame consistent across categories. */
+.exercise-grid{grid-auto-rows:1fr;align-items:stretch}
+.exercise-card{display:flex;align-items:stretch;height:100%}
+.exercise-card-info{display:flex;width:100%;height:100%;min-height:390px;flex-direction:column;box-sizing:border-box}
+.exercise-card-heading{flex:0 0 auto}
+.exercise-body-part-icon{height:84px;min-height:84px}
+.exercise-body-part-icon .library-category-icon{flex:0 0 52px;width:52px;height:52px}
+.exercise-body-part-icon .library-category-image{width:52px;height:52px;object-fit:contain}
+.equipment-card-section{display:flex;min-height:0;flex:1 1 auto}
+.exercise-equipment-list{min-height:0;flex:1 1 auto;grid-auto-rows:minmax(68px,1fr)}
+.exercise-equipment-item{height:100%;min-height:68px;box-sizing:border-box}
+.exercise-equipment-item .library-category-icon:has(.equipment-category-image){flex:0 0 52px;width:52px;height:52px}
+.exercise-equipment-item .library-category-image.equipment-category-image{width:52px;height:52px;object-fit:contain}
+.exercise-card-info>span.exercise-card-meta{flex:0 0 auto}
+@media(max-width:760px){.exercise-card-info{min-height:360px}.exercise-body-part-icon{height:76px;min-height:76px}.exercise-body-part-icon .library-category-icon{flex-basis:46px;width:46px;height:46px}.exercise-body-part-icon .library-category-image{width:46px;height:46px}.exercise-equipment-list{grid-auto-rows:minmax(60px,1fr)}.exercise-equipment-item{height:100%;min-height:60px}.exercise-equipment-item .library-category-icon:has(.equipment-category-image){flex-basis:46px;width:46px;height:46px}.exercise-equipment-item .library-category-image.equipment-category-image{width:46px;height:46px}}
+
+/* Make equipment tiles span the same card width as the body-part tile. */
+.equipment-card-section{display:flex;width:100%;flex-direction:column;align-items:stretch}
+.equipment-card-section .exercise-equipment-list{display:grid;width:100%;align-self:stretch;box-sizing:border-box}
+.equipment-card-section .exercise-equipment-item{width:100%;box-sizing:border-box}
+
+/* Compact icon tiles; let the grid equalize card heights without stretching tile contents. */
+.exercise-card-info{min-height:0}
+.exercise-body-part-icon{height:62px;min-height:62px;gap:9px;padding:5px 8px}
+.exercise-body-part-icon .library-category-icon{flex-basis:48px;width:48px;height:48px}
+.exercise-body-part-icon .library-category-image{width:48px;height:48px}
+.equipment-card-section{flex:0 0 auto}
+.exercise-equipment-list{flex:0 0 auto;grid-auto-rows:58px;gap:5px}
+.exercise-equipment-item{height:58px;min-height:58px;gap:7px;padding:5px 8px}
+.exercise-equipment-item .library-category-icon:has(.equipment-category-image){flex-basis:42px;width:42px;height:42px}
+.exercise-equipment-item .library-category-image.equipment-category-image{width:42px;height:42px}
+@media(max-width:760px){.exercise-card-info{min-height:0}.exercise-body-part-icon{height:58px;min-height:58px;padding:4px 7px}.exercise-body-part-icon .library-category-icon{flex-basis:42px;width:42px;height:42px}.exercise-body-part-icon .library-category-image{width:42px;height:42px}.exercise-equipment-list{grid-auto-rows:54px}.exercise-equipment-item{height:54px;min-height:54px;padding:4px 6px}.exercise-equipment-item .library-category-icon:has(.equipment-category-image){flex-basis:38px;width:38px;height:38px}.exercise-equipment-item .library-category-image.equipment-category-image{width:38px;height:38px}}
