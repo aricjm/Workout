@@ -121,3 +121,15 @@
 @media(max-width:600px){.exercise-progress-panel{padding:13px}.exercise-progress-summary{gap:9px;padding:10px}.exercise-progress-summary>div>strong{font-size:10px}.exercise-progress-summary .exercise-progress-best{padding-left:9px}.exercise-progress-history-head,.exercise-progress-history-row{grid-template-columns:minmax(0,1fr) 83px 66px;gap:6px}.exercise-progress-chart{height:165px}.exercise-progress-axis{font-size:7px}}
 @media(max-width:760px){.session-exercise{gap:5px}.session-ex-info{flex-basis:100%;order:0}.session-number{order:-1}.session-field{margin:4px 0}.session-field>input{width:38px;height:25px}.run-logger{flex-wrap:wrap;align-items:center}.run-logger>label{flex:1}.run-logger>label>input{width:100%}.run-logger>span{flex-basis:100%;padding:0}.generated-exercises>div{grid-template-columns:24px minmax(0,1fr) 65px;gap:6px;font-size:8px}.generated-exercises>div>span:nth-last-child(2){display:none}.generated-exercises strong{font-size:8px}.weight-adjust{flex-wrap:wrap}.weight-adjust>span{flex:1}}
 @media(max-width:480px){.movement-video-credit{flex-wrap:wrap;align-items:flex-start}.movement-video-savebar{align-items:flex-start;flex-direction:column}.movement-video-savebar>.save-movement-video{width:100%}}
+
+/* Editable Library exercise details */
+.exercise-title-row{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:6px}
+.exercise-title-row h2{min-width:0;margin:0!important;overflow-wrap:anywhere}
+.exercise-edit-toggle{display:inline-flex;flex:0 0 auto;align-items:center;gap:5px;min-height:29px;padding:0 8px;border:1px solid #3b3e36;border-radius:4px;background:#1b1d18;color:#c2c5ba;font-size:9px;cursor:pointer}
+.exercise-edit-toggle:hover{border-color:var(--accent-border);color:var(--accent)}
+.exercise-edit-form{display:grid;gap:11px;margin-top:17px;padding:13px;border:1px solid #373a31;border-radius:4px;background:#1b1d18}
+.exercise-edit-form .form-label{margin:0}
+.exercise-edit-form textarea{width:100%;min-height:88px;resize:vertical;padding:9px 10px;border:1px solid #3b3e36;border-radius:4px;background:#11130f;color:#e7e8df;font:11px/1.55 var(--sans);letter-spacing:0}
+.exercise-edit-form textarea:focus{border-color:#889b57;outline:none}
+.exercise-edit-actions{display:flex;justify-content:flex-end;gap:8px;padding-top:2px}
+@media(max-width:480px){.exercise-title-row{align-items:flex-start}.exercise-edit-toggle{min-height:27px;padding:0 6px;font-size:8px}}
