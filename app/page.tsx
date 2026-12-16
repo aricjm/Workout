@@ -4,11 +4,11 @@ import { useEffect, useMemo, useState } from "react";
 import Image from "next/image";
 import {
   Accessibility, Activity, ArrowDownRight, ArrowRight, ArrowUpDown,
-  ArrowUpRight, BarChart3, Bell, BicepsFlexed, Check, ChevronDown, ChevronRight,
+  ArrowUpRight, BarChart3, Bell, BicepsFlexed, CalendarDays, CalendarPlus, Check, ChevronDown, ChevronLeft, ChevronRight,
   CircleHelp, Clock3, Cylinder, Dumbbell, Flame, Gauge, Hand,
   HeartPulse, House, Menu, Minus, MoreHorizontal, Move3D, Pause,
   PanelsTopLeft, PersonStanding, Play, Plus, RotateCcw, ScanLine, Search, Settings2,
-  ShieldCheck, SlidersHorizontal, Sparkles, Timer, Trash2,
+  ShieldCheck, Sparkles, Timer, Trash2,
   TrendingDown, Waves, Weight, X, type LucideIcon,
 } from "lucide-react";
 import { additionalExercises, type Exercise } from "../lib/exercises";
@@ -17,6 +17,8 @@ type TrackedExercise = { name: string; sets: number; reps: string; weight: numbe
 type ExerciseProgressEntry = { date: string; workout: string; sets: number; reps: string; weight: number };
 type ExerciseProgressMovement = { name: string; entries: ExerciseProgressEntry[] };
 type Log = { name: string; type: "Strength" | "Run"; date: string; duration: number; volume: number; distance?: number; pace?: number; exercises?: TrackedExercise[] };
+type ScheduledSession = { id: string; title: string; date: string; time: string; type: "Strength" | "Run"; duration: number; notes: string };
+type CalendarViewMode = "Month" | "Week" | "Day";
 type Measurement = { date: string; weight: number };
 type RunStreakData = { current: number; record: number; totalMiles: number; lastRunDate: string };
 type WeeklyStreakSummary = { current: number; record: number; thisWeekCount: number; target: number };
@@ -25,7 +27,7 @@ type LibraryExerciseEntry = { base: Exercise; exercise: Exercise; equipmentOptio
 type NewExerciseDraft = { name: string; muscle: string; tip: string; bodyParts: string[]; equipment: string[]; sets: string; reps: string; rest: string };
 type EquipmentItem = { name: string; detail: string; icon: string; custom?: boolean; sharedWeightSet?: boolean };
 type SavedCustomSession = { id: string; name: string; exercises: Exercise[] };
-type Tab = "Overview" | "Workouts" | "Library" | "Progress" | "Equipment";
+type Tab = "Overview" | "Workouts" | "Library" | "Progress" | "Calendar";
 
 const initialEquipment: EquipmentItem[] = [
   { name: "PowerBlock dumbbells", detail: "Pair · adjustable 5–50 lb · 2.5 lb increments", icon: "dumbbells", sharedWeightSet: true },
@@ -180,7 +182,7 @@ const routineB = ["Dumbbell reverse lunge", "Incline dumbbell press", "Seated du
 const starterLogs: Log[] = [];
 const starterRunStreak: RunStreakData = { current: 1564, record: 1564, totalMiles: 2100, lastRunDate: localDateKey() };
 const bodyPartGroups = ["Abs & Core", "Back", "Biceps", "Chest", "Forearms & Grip", "Glutes", "Shoulders", "Triceps", "Upper Leg", "Lower Leg"];
-const storageKeys = { equipment: "forma-equipment-v1", logs: "forma-logs-v1", weight: "forma-bodyweight-v1", measurements: "forma-measurements-v1", customSessions: "forma-custom-sessions-v1", exerciseVideos: "forma-exercise-videos-v1", exerciseEdits: "forma-exercise-edits-v1", customExercises: "forma-custom-exercises-v1", runStreak: "forma-run-streak-v1" };
+const storageKeys = { equipment: "forma-equipment-v1", logs: "forma-logs-v1", weight: "forma-bodyweight-v1", measurements: "forma-measurements-v1", customSessions: "forma-custom-sessions-v1", exerciseVideos: "forma-exercise-videos-v1", exerciseEdits: "forma-exercise-edits-v1", customExercises: "forma-custom-exercises-v1", scheduledSessions: "forma-scheduled-sessions-v1", runStreak: "forma-run-streak-v1" };
 
 const newExerciseDefaults: NewExerciseDraft = { name: "", muscle: "", tip: "", bodyParts: [], equipment: [], sets: "3", reps: "8–12", rest: "90" };
 
@@ -190,6 +192,30 @@ function exerciseKey(exercise: Exercise) {
 
 function localDateKey(date = new Date()) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+}
+
+function shiftCalendarDate(date: Date, view: CalendarViewMode, amount: number) {
+  const shifted = new Date(date);
+  if (view === "Month") shifted.setMonth(shifted.getMonth() + amount);
+  else if (view === "Week") shifted.setDate(shifted.getDate() + amount * 7);
+  else shifted.setDate(shifted.getDate() + amount);
+  return shifted;
+}
+
+function formatCalendarHeading(date: Date, view: CalendarViewMode) {
+  if (view === "Day") return new Intl.DateTimeFormat("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric" }).format(date);
+  if (view === "Week") {
+    const start = new Date(date);
+    start.setDate(start.getDate() - ((start.getDay() + 6) % 7));
+    const end = new Date(start);
+    end.setDate(end.getDate() + 6);
+    const startMonth = new Intl.DateTimeFormat("en-US", { month: "short" }).format(start);
+    const endMonth = new Intl.DateTimeFormat("en-US", { month: "short" }).format(end);
+    return start.getFullYear() === end.getFullYear()
+      ? `${startMonth} ${start.getDate()} – ${endMonth} ${end.getDate()}, ${end.getFullYear()}`
+      : `${startMonth} ${start.getDate()}, ${start.getFullYear()} – ${endMonth} ${end.getDate()}, ${end.getFullYear()}`;
+  }
+  return new Intl.DateTimeFormat("en-US", { month: "long", year: "numeric" }).format(date);
 }
 
 function weekStartKey(dateKey: string) {
@@ -301,6 +327,73 @@ function StreakTracker({ logs, runStreak, exerciseEdits }: { logs: Log[]; runStr
     <div className="body-part-streak-grid">{weekly.bodyParts.map((item) => <article className="body-part-streak" key={item.group}><div className="body-part-streak-top"><strong>{item.group}</strong><span>{bodyPartIcons[item.group]}</span></div><div className="body-part-streak-current"><b>{item.current}</b><span>wk</span><small>Record {item.record} wk</small></div><div className="body-part-streak-progress"><i style={{ width: `${Math.min(100, item.thisWeekCount / item.target * 100)}%` }} /></div><small className="body-part-streak-count">{item.thisWeekCount}/2 different lifts this week</small></article>)}</div>
     <p className="streak-tracker-footnote">Lift streaks count distinct training days or different lifts—not sets. Keep logging your runs and lifts to build your records.</p>
   </section>;
+}
+
+function CalendarView({ logs, scheduledSessions, onSchedule, onDeleteScheduled }: { logs: Log[]; scheduledSessions: ScheduledSession[]; onSchedule: (session: ScheduledSession) => void; onDeleteScheduled: (id: string) => void }) {
+  const [view, setView] = useState<CalendarViewMode>("Month");
+  const [anchorDate, setAnchorDate] = useState(() => new Date());
+  const [showScheduleForm, setShowScheduleForm] = useState(false);
+  const [draft, setDraft] = useState({ title: "", date: localDateKey(), time: "17:00", type: "Strength" as "Strength" | "Run", duration: "45", notes: "" });
+  const anchorKey = localDateKey(anchorDate);
+  const calendarLogs = logs.filter((log) => log.date && !Number.isNaN(new Date(`${log.date}T12:00:00`).getTime()));
+  const logsByDate = new Map<string, Log[]>();
+  for (const log of calendarLogs) logsByDate.set(log.date, [...(logsByDate.get(log.date) ?? []), log]);
+  const scheduledByDate = new Map<string, ScheduledSession[]>();
+  for (const session of scheduledSessions) scheduledByDate.set(session.date, [...(scheduledByDate.get(session.date) ?? []), session]);
+
+  function saveSchedule() {
+    const title = draft.title.trim();
+    if (!title || !draft.date || draft.date < localDateKey()) return;
+    onSchedule({ id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, title, date: draft.date, time: draft.time, type: draft.type, duration: Math.max(1, Number.parseInt(draft.duration, 10) || 45), notes: draft.notes.trim() });
+    setDraft({ title: "", date: draft.date, time: "17:00", type: "Strength", duration: "45", notes: "" });
+    setShowScheduleForm(false);
+  }
+
+  function renderDayEvents(dateKey: string) {
+    const completed = logsByDate.get(dateKey) ?? [];
+    const planned = scheduledByDate.get(dateKey) ?? [];
+    return <div className="calendar-event-list">
+      {completed.map((log, index) => <article className={`calendar-event completed ${log.type === "Run" ? "run-event" : "strength-event"}`} key={`log-${log.name}-${index}`}><span className="calendar-event-kind">{log.type === "Run" ? "RUN" : "LIFT"} · DONE</span><strong>{log.name}</strong><small>{log.duration} min{log.distance ? ` · ${log.distance} mi` : ""}</small></article>)}
+      {planned.map((session) => <article className={`calendar-event scheduled ${session.type === "Run" ? "run-event" : "strength-event"}`} key={session.id}><span className="calendar-event-kind">{session.time} · PLANNED</span><strong>{session.title}</strong><small>{session.duration} min · {session.type}</small><button className="calendar-delete-event" aria-label={`Remove ${session.title}`} onClick={(event) => { event.stopPropagation(); onDeleteScheduled(session.id); }}><X size={12} /></button></article>)}
+    </div>;
+  }
+
+  const monthCells = (() => {
+    const first = new Date(anchorDate.getFullYear(), anchorDate.getMonth(), 1);
+    const start = new Date(first);
+    start.setDate(start.getDate() - ((start.getDay() + 6) % 7));
+    return Array.from({ length: 42 }, (_, index) => {
+      const date = new Date(start);
+      date.setDate(start.getDate() + index);
+      return date;
+    });
+  })();
+
+  const weekStart = new Date(anchorDate);
+  weekStart.setDate(weekStart.getDate() - ((weekStart.getDay() + 6) % 7));
+  const weekDays = Array.from({ length: 7 }, (_, index) => {
+    const date = new Date(weekStart);
+    date.setDate(weekStart.getDate() + index);
+    return date;
+  });
+
+  return <>
+    <PageHeading eyebrow="YOUR TRAINING SCHEDULE" title="Your calendar." subtitle="Review completed workouts and plan upcoming sessions." />
+    <section className="panel calendar-panel">
+      <div className="calendar-toolbar"><div className="calendar-toolbar-left"><div className="calendar-view-switch">{(["Month", "Week", "Day"] as const).map((option) => <button key={option} className={view === option ? "selected" : ""} aria-pressed={view === option} onClick={() => setView(option)}>{option}</button>)}</div><button className="calendar-today-button" onClick={() => setAnchorDate(new Date())}>Today</button></div><div className="calendar-toolbar-right"><button className="calendar-nav-button" aria-label="Previous period" onClick={() => setAnchorDate((date) => shiftCalendarDate(date, view, -1))}><ChevronLeft size={17} /></button><h2>{formatCalendarHeading(anchorDate, view)}</h2><button className="calendar-nav-button" aria-label="Next period" onClick={() => setAnchorDate((date) => shiftCalendarDate(date, view, 1))}><ChevronRight size={17} /></button><button className="button button-primary calendar-add-button" onClick={() => { setDraft((current) => ({ ...current, date: anchorKey })); setShowScheduleForm(true); }}><CalendarPlus size={15} /> Schedule</button></div></div>
+      {view === "Month" && <div className="calendar-month-grid"><div className="calendar-weekday-row">{["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((day) => <span key={day}>{day}</span>)}</div>{monthCells.map((date) => {
+        const dateKey = localDateKey(date);
+        return <div role="button" tabIndex={0} key={dateKey} className={`calendar-month-day ${date.getMonth() !== anchorDate.getMonth() ? "outside-month" : ""} ${dateKey === localDateKey() ? "is-today" : ""}`} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { setAnchorDate(date); setView("Day"); } }} onClick={() => { setAnchorDate(date); setView("Day"); }}><span className="calendar-day-number">{date.getDate()}</span>{renderDayEvents(dateKey)}</div>;
+      })}</div>}
+      {view === "Week" && <div className="calendar-week-grid">{weekDays.map((date) => {
+        const dateKey = localDateKey(date);
+        return <div role="button" tabIndex={0} key={dateKey} className={`calendar-week-day ${dateKey === localDateKey() ? "is-today" : ""}`} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { setAnchorDate(date); setView("Day"); } }} onClick={() => { setAnchorDate(date); setView("Day"); }}><span className="calendar-day-heading">{new Intl.DateTimeFormat("en-US", { weekday: "short" }).format(date)}<b>{date.getDate()}</b></span>{renderDayEvents(dateKey)}</div>;
+      })}</div>}
+      {view === "Day" && <div className="calendar-day-view"><div className="calendar-day-summary"><span className="eyebrow muted">{new Intl.DateTimeFormat("en-US", { weekday: "long" }).format(anchorDate).toUpperCase()}</span><strong>{anchorDate.getDate()}</strong><span>{new Intl.DateTimeFormat("en-US", { month: "long", year: "numeric" }).format(anchorDate)}</span></div><div className="calendar-day-events">{renderDayEvents(anchorKey)}{!(logsByDate.get(anchorKey)?.length || scheduledByDate.get(anchorKey)?.length) && <div className="calendar-empty-day"><CalendarDays size={25} /><strong>No sessions this day</strong><span>Schedule a workout to add it to your calendar.</span></div>}</div></div>}
+      <div className="calendar-legend"><span><i className="completed-legend" /> Completed workout</span><span><i className="scheduled-legend" /> Scheduled session</span></div>
+    </section>
+    {showScheduleForm && <div className="modal-backdrop" role="presentation" onClick={(event) => { if (event.target === event.currentTarget) setShowScheduleForm(false); }}><section className="small-modal schedule-session-modal" role="dialog" aria-modal="true" aria-label="Schedule a workout"><div className="small-modal-head"><span className="eyebrow muted">PLAN A SESSION</span><button className="icon-button" aria-label="Close" onClick={() => setShowScheduleForm(false)}><X size={19} /></button></div><h2>Schedule a workout.</h2><p>Add a future session to your calendar. You can still adjust the plan when it’s time to train.</p><label className="form-label">SESSION NAME<input autoFocus maxLength={80} value={draft.title} onChange={(event) => setDraft((current) => ({ ...current, title: event.target.value }))} placeholder="e.g. Upper body strength" /></label><div className="schedule-session-fields"><label className="form-label">DATE<input type="date" min={localDateKey()} value={draft.date} onChange={(event) => setDraft((current) => ({ ...current, date: event.target.value }))} /></label><label className="form-label">TIME<input type="time" value={draft.time} onChange={(event) => setDraft((current) => ({ ...current, time: event.target.value }))} /></label></div><div className="schedule-session-fields"><label className="form-label">SESSION TYPE<select value={draft.type} onChange={(event) => setDraft((current) => ({ ...current, type: event.target.value as "Strength" | "Run" }))}><option>Strength</option><option>Run</option></select></label><label className="form-label">DURATION · MIN<input type="number" min="1" max="600" value={draft.duration} onChange={(event) => setDraft((current) => ({ ...current, duration: event.target.value }))} /></label></div><label className="form-label">NOTES <span>OPTIONAL</span><textarea rows={3} maxLength={500} value={draft.notes} onChange={(event) => setDraft((current) => ({ ...current, notes: event.target.value }))} placeholder="Exercises, goals, or anything to remember" /></label><div className="small-modal-actions"><button className="button button-outline" onClick={() => setShowScheduleForm(false)}>Cancel</button><button className="button button-primary" disabled={!draft.title.trim() || !draft.date || draft.date < localDateKey()} onClick={saveSchedule}><CalendarPlus size={15} /> Schedule session</button></div></section></div>}
+  </>;
 }
 
 function getLocal<T>(key: string, fallback: T): T {
@@ -443,6 +536,7 @@ export default function Home() {
   const [tab, setTab] = useState<Tab>("Overview");
   const [equipment, setEquipment] = useState<EquipmentItem[]>(initialEquipment);
   const [logs, setLogs] = useState<Log[]>(starterLogs);
+  const [scheduledSessions, setScheduledSessions] = useState<ScheduledSession[]>([]);
   const [measurements, setMeasurements] = useState<Measurement[]>([]);
   const [runStreak, setRunStreak] = useState<RunStreakData>(starterRunStreak);
   const [hydrated, setHydrated] = useState(false);
@@ -480,6 +574,7 @@ export default function Home() {
   const [runDistance, setRunDistance] = useState(0);
   const [runPace, setRunPace] = useState(0);
   const [equipmentModal, setEquipmentModal] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [newEquipment, setNewEquipment] = useState({ name: "", detail: "" });
   const [mobileMenu, setMobileMenu] = useState(false);
   const [notice, setNotice] = useState("");
@@ -495,6 +590,7 @@ export default function Home() {
         localStorage.setItem(storageKeys.equipment, JSON.stringify(savedEquipment));
       }
       setLogs(getLocal(storageKeys.logs, starterLogs));
+      setScheduledSessions(getLocal<ScheduledSession[]>(storageKeys.scheduledSessions, []));
       setRunStreak(getLocal(storageKeys.runStreak, { ...starterRunStreak, lastRunDate: localDateKey() }));
       const savedMeasurements = getLocal<Measurement[]>(storageKeys.measurements, []);
       setMeasurements(savedMeasurements);
@@ -550,6 +646,7 @@ export default function Home() {
   }, []);
   useEffect(() => { if (hydrated) localStorage.setItem(storageKeys.equipment, JSON.stringify(equipment)); }, [equipment, hydrated]);
   useEffect(() => { if (hydrated) localStorage.setItem(storageKeys.logs, JSON.stringify(logs)); }, [logs, hydrated]);
+  useEffect(() => { if (hydrated) localStorage.setItem(storageKeys.scheduledSessions, JSON.stringify(scheduledSessions)); }, [scheduledSessions, hydrated]);
   useEffect(() => { if (hydrated) localStorage.setItem(storageKeys.runStreak, JSON.stringify(runStreak)); }, [runStreak, hydrated]);
   useEffect(() => { if (hydrated) localStorage.setItem(storageKeys.weight, JSON.stringify(bodyWeight)); }, [bodyWeight, hydrated]);
   useEffect(() => { if (hydrated) localStorage.setItem(storageKeys.measurements, JSON.stringify(measurements)); }, [measurements, hydrated]);
@@ -677,7 +774,12 @@ export default function Home() {
   function saveEquipment() {
     if (!newEquipment.name.trim()) return;
     setEquipment((current) => [...current, { name: newEquipment.name.trim(), detail: newEquipment.detail.trim() || "Custom equipment", icon: "custom", custom: true }]);
-    setNewEquipment({ name: "", detail: "" }); setEquipmentModal(false); setNotice("Equipment added to your home setup.");
+    setNewEquipment({ name: "", detail: "" }); setNotice("Equipment added to your home setup.");
+  }
+
+  function scheduleSession(session: ScheduledSession) {
+    setScheduledSessions((current) => [...current, session].sort((a, b) => `${a.date}T${a.time}`.localeCompare(`${b.date}T${b.time}`)));
+    setNotice(`“${session.title}” scheduled for ${dateLabel(session.date)}.`);
   }
   function updateWeight(delta: number) {
     setBodyWeight((value) => Math.max(50, Math.round((value + delta) * 10) / 10));
@@ -772,7 +874,7 @@ export default function Home() {
   const weightChange = firstMeasurement && lastMeasurement ? Math.round((lastMeasurement.weight - firstMeasurement.weight) * 10) / 10 : null;
 
   const navItems: { label: Tab; icon: typeof House }[] = [
-    { label: "Overview", icon: House }, { label: "Workouts", icon: Activity }, { label: "Library", icon: Dumbbell }, { label: "Progress", icon: BarChart3 }, { label: "Equipment", icon: SlidersHorizontal },
+    { label: "Overview", icon: House }, { label: "Workouts", icon: Activity }, { label: "Library", icon: Dumbbell }, { label: "Progress", icon: BarChart3 }, { label: "Calendar", icon: CalendarDays },
   ];
 
     return <main className="app-shell">
@@ -789,7 +891,7 @@ export default function Home() {
     </aside>
 
     <section className="main-panel" id="top">
-      <header className="topbar"><div className="topbar-left"><button className="mobile-menu-btn icon-button" aria-label="Open menu" onClick={() => setMobileMenu((value) => !value)}><Menu size={20} /></button><span className="breadcrumb">TRAINING <ChevronRight size={13} /> <strong>{tab.toUpperCase()}</strong></span></div><div className="topbar-actions"><span className="date-display">{todayLabel}</span><button className="icon-button notification-button" aria-label="Notifications"><Bell size={18} /><span /></button><button className="avatar top-avatar" aria-label="Profile">A</button></div></header>
+      <header className="topbar"><div className="topbar-left"><button className="mobile-menu-btn icon-button" aria-label="Open menu" onClick={() => setMobileMenu((value) => !value)}><Menu size={20} /></button><span className="breadcrumb">TRAINING <ChevronRight size={13} /> <strong>{tab.toUpperCase()}</strong></span></div><div className="topbar-actions"><span className="date-display">{todayLabel}</span><button className="icon-button notification-button" aria-label="Notifications"><Bell size={18} /><span /></button><button className="avatar top-avatar" aria-label="Open settings" title="Settings" onClick={() => setSettingsOpen(true)}>A</button></div></header>
 
       <div className="page-content">
         {tab === "Overview" && <>
@@ -813,11 +915,13 @@ export default function Home() {
 
         {tab === "Progress" && <><PageHeading eyebrow="THE LONG VIEW" title="Progress takes practice." subtitle="Track the trends. Celebrate the habits. Your health is more than a number on a scale." /><section className="progress-top-stats"><article className="panel weight-edit-card"><span className="eyebrow muted">CURRENT BODY WEIGHT</span><div className="weight-display">{bodyWeight}<span> lbs</span></div><div className="weight-adjust"><button onClick={() => updateWeight(-0.5)} aria-label="Decrease weight by half a pound">−</button><span>{measurements.some((item) => item.date === localDateKey()) ? "Update today’s weigh-in" : "Adjust, then log today"}</span><button onClick={() => updateWeight(0.5)} aria-label="Increase weight by half a pound">+</button><button className="weight-save" onClick={logBodyWeight}><Check size={14} /> Log</button></div><div className="progress-note"><CircleHelp size={14} /> Weigh-ins save privately on this device. No pressure to weigh in daily.</div></article><StreakTracker logs={logs} runStreak={runStreak} exerciseEdits={exerciseEdits} /><article className="panel progress-insight sessions-insight"><span className="insight-icon blue-icon"><Activity size={20} /></span><span className="eyebrow muted">TRAINING ADDS UP</span><strong>{logs.length} session{logs.length === 1 ? "" : "s"} logged</strong><p>That’s {durationTotal} minutes spent showing up for yourself.</p><span className="illustrative-pill">{strengthSessions} strength · {logs.filter((log) => log.type === "Run").length} cardio</span></article></section><section className="panel full-chart-panel"><div className="panel-heading"><div><div className="eyebrow muted">BODY WEIGHT · LBS</div><h3>Your weigh-ins, over time</h3></div><span className="chart-window">{measurements.length} logged</span></div><div className="full-chart-summary"><span>{firstMeasurement ? `${firstMeasurement.weight.toFixed(1)} lb` : "—"} <small>first weigh-in</small></span><ArrowRight size={15} /><span>{lastMeasurement ? `${lastMeasurement.weight.toFixed(1)} lb` : "—"} <small>most recent</small></span></div><div className="full-chart"><ProgressChart measurements={measurements} /></div><div className="chart-legend"><span><i /> Your logged body weight</span><span className="chart-disclaimer">Personal weigh-ins stored locally on this device</span></div></section><ExerciseProgressPanel movements={exerciseProgress} selectedName={selectedProgressExercise} onSelect={setSelectedProgressExercise} /><section className="panel progress-note-card"><ShieldCheck size={18} /><div><strong>Health is the goal—not a perfect graph.</strong><span>For long-term blood-pressure and health goals, pair gradual activity with guidance from your healthcare professional. This app does not track or diagnose blood pressure.</span></div></section></>}
 
-        {tab === "Equipment" && <><PageHeading eyebrow="YOUR HOME GYM, YOUR RULES" title="Your equipment." subtitle="Routines are built around what you have—and how you like to train." /><section className="equipment-summary panel"><div className="equipment-summary-icon"><Dumbbell size={19} /></div><div><strong>Your personal training setup</strong><span>{equipment.length} pieces of gear · one shared PowerBlock weight set · 2.5 lb increments on all three implements</span></div><span className="setup-ready"><i /> Ready</span></section><div className="equipment-heading"><div><div className="eyebrow muted">WHAT YOU TRAIN WITH</div><h2>Home gym inventory</h2></div><button className="button button-outline" onClick={() => setEquipmentModal(true)}><Plus size={15} /> Add equipment</button></div><div className="equipment-grid">{equipment.map((item, index) => <EquipmentCard key={`${item.name}-${index}`} item={item} onRemove={() => { setEquipment((current) => current.filter((_, i) => i !== index)); setNotice("Custom equipment removed."); }} />)}</div><section className="panel shared-plates-card"><span className="plates-icon"><Settings2 size={19} /></span><div><div className="eyebrow muted">SMART SESSION DESIGN</div><h3>One shared PowerBlock weight set.</h3><p>Your PowerBlock barbell, dumbbells, and curl bar all use the same weights, so only one implement can be loaded at a time. Every implement adjusts in 2.5 lb increments. Workout plans group exercises by implement to reduce swaps.</p></div><span className="smart-badge"><Sparkles size={13} /> ACCOUNTED FOR</span></section></>}
+        {tab === "Calendar" && <CalendarView logs={logs} scheduledSessions={scheduledSessions} onSchedule={scheduleSession} onDeleteScheduled={(id) => setScheduledSessions((current) => current.filter((session) => session.id !== id))} />}
       </div>
       <footer className="app-footer"><span><DumbbellMark size={19} /> FORMARIC<span className="footer-period">.</span></span><span>Built for your long game.</span><button onClick={() => setNotice("For medical advice, consult your healthcare professional.")}>Training is personal. Listen to your body.</button></footer>
-      <nav className="mobile-bottom-nav" aria-label="Mobile navigation">{navItems.slice(0, 5).map(({ label, icon: Icon }) => <button key={label} onClick={() => setTab(label)} className={tab === label ? "active" : ""}><Icon size={19} /><span>{label === "Overview" ? "Home" : label === "Workouts" ? "Train" : label}</span></button>)}</nav>
+      <nav className="mobile-bottom-nav" aria-label="Mobile navigation">{navItems.map(({ label, icon: Icon }) => <button key={label} onClick={() => setTab(label)} className={tab === label ? "active" : ""}><Icon size={19} /><span>{label === "Overview" ? "Home" : label === "Workouts" ? "Train" : label}</span></button>)}</nav>
     </section>
+
+    {settingsOpen && <div className="modal-backdrop settings-backdrop" role="presentation" onClick={(event) => { if (event.target === event.currentTarget) setSettingsOpen(false); }}><section className="settings-modal" role="dialog" aria-modal="true" aria-label="Settings"><header className="modal-header"><div><span className="eyebrow muted">PREFERENCES & EQUIPMENT</span><h2>Settings</h2></div><button className="icon-button" aria-label="Close settings" onClick={() => setSettingsOpen(false)}><X size={20} /></button></header><div className="settings-content"><PageHeading eyebrow="YOUR HOME GYM, YOUR RULES" title="Your equipment." subtitle="Routines are built around what you have—and how you like to train." /><section className="equipment-summary panel"><div className="equipment-summary-icon"><Dumbbell size={19} /></div><div><strong>Your personal training setup</strong><span>{equipment.length} pieces of gear · one shared PowerBlock weight set · 2.5 lb increments on all three implements</span></div><span className="setup-ready"><i /> Ready</span></section><div className="equipment-heading"><div><div className="eyebrow muted">WHAT YOU TRAIN WITH</div><h2>Home gym inventory</h2></div><button className="button button-outline" onClick={() => setEquipmentModal(true)}><Plus size={15} /> Add equipment</button></div><div className="equipment-grid">{equipment.map((item, index) => <EquipmentCard key={`${item.name}-${index}`} item={item} onRemove={() => { setEquipment((current) => current.filter((_, i) => i !== index)); setNotice("Custom equipment removed."); }} />)}</div><section className="panel shared-plates-card"><span className="plates-icon"><Settings2 size={19} /></span><div><div className="eyebrow muted">SMART SESSION DESIGN</div><h3>One shared PowerBlock weight set.</h3><p>Your PowerBlock barbell, dumbbells, and curl bar all use the same weights, so only one implement can be loaded at a time. Every implement adjusts in 2.5 lb increments. Workout plans group exercises by implement to reduce swaps.</p></div><span className="smart-badge"><Sparkles size={13} /> ACCOUNTED FOR</span></section></div></section></div>}
 
     {notice && <div className="toast"><span><Check size={15} /></span>{notice}<button aria-label="Dismiss" onClick={() => setNotice("")}><X size={15} /></button></div>}
 
@@ -826,7 +930,7 @@ export default function Home() {
     {selectedExercise && <div className="modal-backdrop" role="presentation" onClick={(event) => { if (event.target === event.currentTarget) { setSelectedExercise(null); setIsEditingExercise(false); } }}><section className="exercise-modal" role="dialog" aria-modal="true" aria-label={selectedExercise.name}><button className="exercise-modal-close icon-button" aria-label="Close exercise details" onClick={() => setSelectedExercise(null)}><X size={19} /></button><MovementVideo key={selectedExerciseBaseName} exercise={selectedExercise} lookupName={selectedExerciseBaseName} savedVideo={savedExerciseVideos[selectedExerciseBaseName]} onSaveVideo={(video) => setSavedExerciseVideos((current) => ({ ...current, [selectedExerciseBaseName]: video }))} /><div className="exercise-modal-copy"><span className="eyebrow muted">{selectedExercise.group.toUpperCase()} · {selectedExercise.muscle.toUpperCase()}</span><div className="exercise-title-row"><h2>{selectedExercise.name}</h2><button className="exercise-edit-toggle" onClick={() => setIsEditingExercise((editing) => !editing)}><Settings2 size={14} /> {isEditingExercise ? "Close editor" : "Edit details"}</button></div><div className="detail-chips"><span><Dumbbell size={14} /> {selectedExercise.equipment}</span><span><Activity size={14} /> {selectedExercise.sets} × {selectedExercise.reps}</span>{selectedExercise.rest > 0 && <span><Timer size={14} /> {selectedExercise.rest}s rest</span>}</div>{isEditingExercise ? <div className="exercise-edit-form"><label className="form-label">EXERCISE NAME<input autoFocus maxLength={100} value={exerciseNameDraft} onChange={(event) => setExerciseNameDraft(event.target.value)} /></label><fieldset className="exercise-equipment-field"><legend>NEEDED EQUIPMENT <span>Select all that work for this lift</span></legend><div className="exercise-equipment-options">{libraryEquipmentOptions.map((option) => <button key={option} type="button" aria-pressed={exerciseEquipmentDraft.includes(option)} className={exerciseEquipmentDraft.includes(option) ? "selected" : ""} onClick={() => setExerciseEquipmentDraft((current) => current.includes(option) ? current.filter((item) => item !== option) : [...current, option])}>{exerciseEquipmentDraft.includes(option) && <Check size={12} />}{option}</button>)}</div>{exerciseEquipmentDraft.length === 0 && <small className="exercise-equipment-error">Select at least one equipment option.</small>}</fieldset><label className="form-label">A FEW CUES TO GET STARTED<textarea maxLength={1000} rows={4} value={exerciseTipDraft} onChange={(event) => setExerciseTipDraft(event.target.value)} /></label><div className="exercise-edit-actions"><button className="button button-outline" onClick={cancelExerciseEdit}>Cancel</button><button className="button button-primary" onClick={saveExerciseEdit} disabled={!exerciseNameDraft.trim() || !exerciseEquipmentDraft.length}><Check size={15} /> Save changes</button></div></div> : <div className="how-to"><span className="eyebrow muted">A FEW CUES TO GET STARTED</span><p>{selectedExercise.tip || "No cues added yet."}</p><span className="safety-note"><ShieldCheck size={15} /> Start light and use a comfortable range of motion.</span></div>}<button className="button button-primary full-button" onClick={() => { const exercise = selectedExercise; setSelectedExercise(null); openWorkout([exercise], exercise.name); }}>Add to a workout <Plus size={15} /></button></div></section></div>}
 
     {isNewExerciseOpen && <div className="modal-backdrop" role="presentation" onClick={(event) => { if (event.target === event.currentTarget) setIsNewExerciseOpen(false); }}><section className="small-modal new-exercise-modal" role="dialog" aria-modal="true" aria-label="Create a new exercise"><div className="small-modal-head"><span className="eyebrow muted">GROW YOUR MOVEMENT LIBRARY</span><button className="icon-button" aria-label="Close" onClick={() => setIsNewExerciseOpen(false)}><X size={19} /></button></div><h2>Add a new exercise.</h2><p>Choose the body parts and equipment so it appears in the right Library filters and Workouts categories.</p><label className="form-label">EXERCISE NAME<input autoFocus maxLength={100} value={newExerciseDraft.name} onChange={(event) => setNewExerciseDraft((current) => ({ ...current, name: event.target.value }))} placeholder="e.g. Kettlebell swing" /></label><label className="form-label">MUSCLE FOCUS <span>OPTIONAL</span><input maxLength={80} value={newExerciseDraft.muscle} onChange={(event) => setNewExerciseDraft((current) => ({ ...current, muscle: event.target.value }))} placeholder="e.g. Glutes ? hamstrings" /></label><fieldset className="exercise-equipment-field new-exercise-options"><legend>BODY PARTS <span>Select all that apply</span></legend><div className="exercise-equipment-options">{muscleGroups.filter((group) => group !== "All exercises").map((group) => <button key={group} type="button" aria-pressed={newExerciseDraft.bodyParts.includes(group)} className={newExerciseDraft.bodyParts.includes(group) ? "selected" : ""} onClick={() => toggleNewExerciseOption("bodyParts", group)}>{newExerciseDraft.bodyParts.includes(group) && <Check size={12} />}{group}</button>)}</div>{!newExerciseDraft.bodyParts.length && <small className="exercise-equipment-error">Select at least one body part.</small>}</fieldset><fieldset className="exercise-equipment-field new-exercise-options"><legend>EQUIPMENT <span>Select all that apply</span></legend><div className="exercise-equipment-options">{libraryEquipmentOptions.map((option) => <button key={option} type="button" aria-pressed={newExerciseDraft.equipment.includes(option)} className={newExerciseDraft.equipment.includes(option) ? "selected" : ""} onClick={() => toggleNewExerciseOption("equipment", option)}>{newExerciseDraft.equipment.includes(option) && <Check size={12} />}{option}</button>)}</div>{!newExerciseDraft.equipment.length && <small className="exercise-equipment-error">Select at least one equipment option.</small>}</fieldset><label className="form-label">A FEW CUES TO GET STARTED <span>OPTIONAL</span><textarea maxLength={1000} rows={3} value={newExerciseDraft.tip} onChange={(event) => setNewExerciseDraft((current) => ({ ...current, tip: event.target.value }))} placeholder="Add a helpful form cue" /></label><div className="new-exercise-targets"><label className="form-label">SETS<input type="number" min="1" max="20" value={newExerciseDraft.sets} onChange={(event) => setNewExerciseDraft((current) => ({ ...current, sets: event.target.value }))} /></label><label className="form-label">REPS<input value={newExerciseDraft.reps} maxLength={16} onChange={(event) => setNewExerciseDraft((current) => ({ ...current, reps: event.target.value }))} /></label><label className="form-label">REST ? SEC<input type="number" min="0" max="600" step="15" value={newExerciseDraft.rest} onChange={(event) => setNewExerciseDraft((current) => ({ ...current, rest: event.target.value }))} /></label></div><div className="small-modal-actions"><button className="button button-outline" onClick={() => { setIsNewExerciseOpen(false); setNewExerciseDraft(newExerciseDefaults); }}>Cancel</button><button className="button button-primary" onClick={saveNewExercise} disabled={!newExerciseDraft.name.trim() || !newExerciseDraft.bodyParts.length || !newExerciseDraft.equipment.length}><Plus size={15} /> Add exercise</button></div></section></div>}
-    {equipmentModal && <div className="modal-backdrop" role="presentation" onClick={(event) => { if (event.target === event.currentTarget) setEquipmentModal(false); }}><section className="small-modal" role="dialog" aria-modal="true" aria-label="Add equipment"><div className="small-modal-head"><span className="eyebrow muted">EXPAND YOUR HOME GYM</span><button className="icon-button" aria-label="Close" onClick={() => setEquipmentModal(false)}><X size={19} /></button></div><h2>Add your equipment.</h2><p>Add the gear you have. Your updated setup is saved on this device.</p><label className="form-label">EQUIPMENT NAME<input autoFocus value={newEquipment.name} onChange={(event) => setNewEquipment((item) => ({ ...item, name: event.target.value }))} placeholder="e.g. Kettlebell" /></label><label className="form-label">DETAILS <span>OPTIONAL</span><input value={newEquipment.detail} onChange={(event) => setNewEquipment((item) => ({ ...item, detail: event.target.value }))} placeholder="e.g. 20 lb cast iron" onKeyDown={(event) => { if (event.key === "Enter") saveEquipment(); }} /></label><div className="small-modal-actions"><button className="button button-outline" onClick={() => setEquipmentModal(false)}>Cancel</button><button className="button button-primary" onClick={saveEquipment} disabled={!newEquipment.name.trim()}><Plus size={15} /> Add equipment</button></div></section></div>}
+    {settingsOpen && equipmentModal && <div className="modal-backdrop equipment-settings-backdrop" role="presentation" onClick={(event) => { if (event.target === event.currentTarget) setEquipmentModal(false); }}><section className="small-modal" role="dialog" aria-modal="true" aria-label="Add equipment"><div className="small-modal-head"><span className="eyebrow muted">EXPAND YOUR HOME GYM</span><button className="icon-button" aria-label="Close" onClick={() => setEquipmentModal(false)}><X size={19} /></button></div><h2>Add your equipment.</h2><p>Add the gear you have. Your updated setup is saved on this device.</p><label className="form-label">EQUIPMENT NAME<input autoFocus value={newEquipment.name} onChange={(event) => setNewEquipment((item) => ({ ...item, name: event.target.value }))} placeholder="e.g. Kettlebell" /></label><label className="form-label">DETAILS <span>OPTIONAL</span><input value={newEquipment.detail} onChange={(event) => setNewEquipment((item) => ({ ...item, detail: event.target.value }))} placeholder="e.g. 20 lb cast iron" onKeyDown={(event) => { if (event.key === "Enter") saveEquipment(); }} /></label><div className="small-modal-actions"><button className="button button-outline" onClick={() => setEquipmentModal(false)}>Cancel</button><button className="button button-primary" onClick={saveEquipment} disabled={!newEquipment.name.trim()}><Plus size={15} /> Add equipment</button></div></section></div>}
   </main>;
 }
 
