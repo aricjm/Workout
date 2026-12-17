@@ -13,7 +13,10 @@ export type Exercise = {
   videoChannel?: string;
   sharedWeightImplement?: "barbell" | "dumbbells" | "curl bar";
   kind?: "run";
+  setDetails?: ExerciseSetDetail[];
 };
+
+export type ExerciseSetDetail = { reps: string; weight: number };
 
 type CatalogGroup = readonly [group: string, muscle: string, equipment: string, names: readonly string[]];
 

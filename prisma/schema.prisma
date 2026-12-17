@@ -29,7 +29,32 @@ model WorkoutExercise {
   reps        Int       @default(10)
   weightLbs   Float     @default(0)
   restSeconds Int       @default(90)
+  setDetails  Json?
   order       Int       @default(0)
+}
+
+model CustomSession {
+  id        String                   @id @default(cuid())
+  name      String
+  exercises CustomSessionExercise[]
+  createdAt DateTime                 @default(now())
+  updatedAt DateTime                 @updatedAt
+}
+
+model CustomSessionExercise {
+  id              String         @id @default(cuid())
+  customSessionId String
+  customSession   CustomSession  @relation(fields: [customSessionId], references: [id], onDelete: Cascade)
+  name            String
+  group           String
+  muscle          String
+  equipment       String
+  sets            Int            @default(3)
+  reps            String         @default("8-12")
+  weightLbs       Float          @default(0)
+  restSeconds     Int            @default(90)
+  setDetails      Json?
+  order           Int            @default(0)
 }
 
 model BodyMeasurement {

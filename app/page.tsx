@@ -11,9 +11,9 @@ import {
   ShieldCheck, Sparkles, Timer, Trash2,
   TrendingDown, Waves, Weight, X, type LucideIcon,
 } from "lucide-react";
-import { additionalExercises, type Exercise } from "../lib/exercises";
+import { additionalExercises, type Exercise, type ExerciseSetDetail } from "../lib/exercises";
 
-type TrackedExercise = { name: string; sets: number; reps: string; weight: number; equipment?: string };
+type TrackedExercise = { name: string; sets: number; reps: string; weight: number; equipment?: string; setDetails?: ExerciseSetDetail[] };
 type ExerciseProgressEntry = { date: string; workout: string; sets: number; reps: string; weight: number };
 type ExerciseProgressMovement = { name: string; entries: ExerciseProgressEntry[] };
 type Log = { name: string; type: "Strength" | "Run"; date: string; duration: number; volume: number; distance?: number; pace?: number; exercises?: TrackedExercise[] };
@@ -27,6 +27,7 @@ type LibraryExerciseEntry = { base: Exercise; exercise: Exercise; equipmentOptio
 type NewExerciseDraft = { name: string; muscle: string; tip: string; bodyParts: string[]; equipment: string[]; sets: string; reps: string; rest: string };
 type EquipmentItem = { name: string; detail: string; icon: string; custom?: boolean; sharedWeightSet?: boolean };
 type SavedCustomSession = { id: string; name: string; exercises: Exercise[] };
+type SessionSetDetail = { reps: string; weight: number };
 type Tab = "Overview" | "Workouts" | "Library" | "Progress" | "Calendar";
 
 const initialEquipment: EquipmentItem[] = [
@@ -216,6 +217,20 @@ function formatCalendarHeading(date: Date, view: CalendarViewMode) {
       : `${startMonth} ${start.getDate()}, ${start.getFullYear()} – ${endMonth} ${end.getDate()}, ${end.getFullYear()}`;
   }
   return new Intl.DateTimeFormat("en-US", { month: "long", year: "numeric" }).format(date);
+}
+
+function getExerciseSetDetails(exercise: Exercise): SessionSetDetail[] {
+  const count = Math.max(1, Math.min(30, Number(exercise.sets) || 1));
+  const saved = Array.isArray(exercise.setDetails) ? exercise.setDetails : [];
+  return Array.from({ length: count }, (_, index) => ({
+    reps: String(saved[index]?.reps ?? exercise.reps ?? "10"),
+    weight: Math.max(0, Number(saved[index]?.weight ?? exercise.weight ?? 0) || 0),
+  }));
+}
+
+function updateExerciseSetDetails(exercise: Exercise, setIndex: number, updates: Partial<SessionSetDetail>): Exercise {
+  const setDetails = getExerciseSetDetails(exercise).map((detail, index) => index === setIndex ? { ...detail, ...updates } : detail);
+  return { ...exercise, setDetails };
 }
 
 function weekStartKey(dateKey: string) {
@@ -559,6 +574,7 @@ export default function Home() {
   const [routine, setRoutine] = useState<Exercise[]>([]);
   const [generatedRoutine, setGeneratedRoutine] = useState<Exercise[]>([]);
   const [customSessions, setCustomSessions] = useState<SavedCustomSession[]>([]);
+  const [expandedRoutineSets, setExpandedRoutineSets] = useState<number[]>([]);
   const [savedExerciseVideos, setSavedExerciseVideos] = useState<Record<string, ExerciseVideo>>({});
   const [customSessionName, setCustomSessionName] = useState("");
   const [customSessionExercises, setCustomSessionExercises] = useState<Exercise[]>([]);
@@ -596,6 +612,16 @@ export default function Home() {
       setMeasurements(savedMeasurements);
       setBodyWeight(getLocal(storageKeys.weight, savedMeasurements.at(-1)?.weight ?? 225));
       setCustomSessions(getLocal<SavedCustomSession[]>(storageKeys.customSessions, []));
+      fetch("/api/custom-sessions").then(async (response) => {
+        if (!response.ok) return;
+        const saved = await response.json() as SavedCustomSession[];
+        if (Array.isArray(saved)) setCustomSessions(saved);
+      }).catch(() => { /* Keep local custom-session copies if database sync is unavailable. */ });
+      fetch("/api/custom-sessions").then(async (response) => {
+        if (!response.ok) return;
+        const saved = await response.json() as SavedCustomSession[];
+        if (Array.isArray(saved)) setCustomSessions(saved);
+      }).catch(() => { /* Reusable sessions still work from the local copy when the database is unavailable. */ });
       setSavedExerciseVideos(getLocal<Record<string, ExerciseVideo>>(storageKeys.exerciseVideos, {}));
       setExerciseEdits(getLocal<Record<string, ExerciseEdit>>(storageKeys.exerciseEdits, {}));
       setCustomExercises(getLocal<Exercise[]>(storageKeys.customExercises, []));
@@ -717,7 +743,8 @@ export default function Home() {
     setRoutine(nextRoutine);
   }
   function openWorkout(list: Exercise[], name: string) {
-    const nextRoutine = groupExercisesBySharedImplement(list.length ? list : exercises.slice(0, 4));
+    const source = list.length ? list : exercises.slice(0, 4);
+    const nextRoutine = groupExercisesBySharedImplement(source.map((exercise) => ({ ...exercise, setDetails: getExerciseSetDetails(exercise) })));
     setRoutine(nextRoutine);
     setWorkoutName(name);
     const isCardio = list.some((exercise) => exercise.kind === "run") || /run|cardio|walk|treadmill|jog|sprint/i.test(name);
@@ -727,51 +754,108 @@ export default function Home() {
     setElapsed(0);
     setSessionRest(nextRoutine[0]?.rest || 90);
     setCompletedSets(nextRoutine.map(() => 0));
+    setExpandedRoutineSets([]);
     setRunDistance(0);
     setRunPace(0);
     setWorkoutOpen(true);
   }
   function updateRoutineExercise(index: number, updates: Partial<Exercise>) {
-    setRoutine((current) => current.map((exercise, i) => i === index ? { ...exercise, ...updates } : exercise));
+    setRoutine((current) => current.map((exercise, i) => {
+      if (i !== index) return exercise;
+      const updated = { ...exercise, ...updates };
+      if (updates.sets !== undefined) {
+        const previous = getExerciseSetDetails(exercise);
+        updated.setDetails = Array.from({ length: Math.max(1, Math.min(30, updated.sets)) }, (_, setIndex) => previous[setIndex] ?? { reps: String(exercise.reps), weight: exercise.weight ?? 0 });
+      }
+      return updated;
+    }));
   }
   function addCustomExercise(exercise: Exercise) {
     if (customSessionExercises.some((item) => item.name === exercise.name && item.group === exercise.group && item.equipment === exercise.equipment)) return;
-    setCustomSessionExercises((current) => [...current, { ...exercise, sets: 3, reps: "8–12", weight: 0, rest: 90 }]);
+    const added = { ...exercise, sets: 3, reps: "8–12", weight: 0, rest: 90 };
+    added.setDetails = getExerciseSetDetails(added);
+    setCustomSessionExercises((current) => [...current, added]);
   }
   function updateCustomExercise(index: number, updates: Partial<Exercise>) {
-    setCustomSessionExercises((current) => current.map((exercise, itemIndex) => itemIndex === index ? { ...exercise, ...updates } : exercise));
+    setCustomSessionExercises((current) => current.map((exercise, itemIndex) => {
+      if (itemIndex !== index) return exercise;
+      const updated = { ...exercise, ...updates };
+      if (updates.sets !== undefined) {
+        const previous = getExerciseSetDetails(exercise);
+        updated.setDetails = Array.from({ length: Math.max(1, Math.min(30, updated.sets)) }, (_, setIndex) => previous[setIndex] ?? { reps: String(exercise.reps), weight: exercise.weight ?? 0 });
+      }
+      return updated;
+    }));
   }
-  function saveCustomSession() {
+  function updateCustomExerciseSet(index: number, setIndex: number, updates: Partial<SessionSetDetail>) {
+    setCustomSessionExercises((current) => current.map((exercise, itemIndex) => itemIndex === index ? updateExerciseSetDetails(exercise, setIndex, updates) : exercise));
+  }
+  async function saveCustomSession() {
     const name = customSessionName.trim();
     if (!name || customSessionExercises.length === 0) return;
-    const savedSession = { id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, name, exercises: customSessionExercises.map((exercise) => ({ ...exercise })) };
-    setCustomSessions((current) => [...current, savedSession]);
+    const localSession: SavedCustomSession = {
+      id: `local-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      name,
+      exercises: customSessionExercises.map((exercise) => ({ ...exercise, setDetails: getExerciseSetDetails(exercise).map((set) => ({ ...set })) })),
+    };
+    setCustomSessions((current) => [...current, localSession]);
     setCustomSessionName("");
     setCustomSessionExercises([]);
-    setNotice(`“${name}” saved and ready to use again.`);
+    try {
+      const response = await fetch("/api/custom-sessions", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(localSession) });
+      if (!response.ok) {
+        const result = await response.json().catch(() => null) as { error?: string } | null;
+        setNotice(`Saved on this device. ${result?.error ?? "Database sync is unavailable."}`);
+        return;
+      }
+      const databaseSession = await response.json() as SavedCustomSession;
+      setCustomSessions((current) => current.map((session) => session.id === localSession.id ? databaseSession : session));
+      setNotice(`“${name}” saved to your database.`);
+    } catch {
+      setNotice(`“${name}” saved on this device. Database sync is unavailable.`);
+    }
   }
   function loadCustomSession(session: SavedCustomSession) {
-    openWorkout(session.exercises, session.name);
+    openWorkout(session.exercises.map((exercise) => ({ ...exercise, setDetails: getExerciseSetDetails(exercise).map((set) => ({ ...set })) })), session.name);
   }
   function startCustomSession() {
     if (customSessionExercises.length === 0) return;
-    openWorkout(customSessionExercises, customSessionName.trim() || "Custom session");
+    openWorkout(customSessionExercises.map((exercise) => ({ ...exercise, setDetails: getExerciseSetDetails(exercise).map((set) => ({ ...set })) })), customSessionName.trim() || "Custom session");
+  }
+  async function deleteCustomSession(id: string) {
+    const previous = customSessions;
+    setCustomSessions((current) => current.filter((session) => session.id !== id));
+    if (id.startsWith("local-")) return;
+    try {
+      const response = await fetch(`/api/custom-sessions?id=${encodeURIComponent(id)}`, { method: "DELETE" });
+      if (!response.ok) throw new Error("Could not delete session.");
+    } catch {
+      setCustomSessions(previous);
+      setNotice("Could not delete this custom session from the database.");
+    }
   }
   async function finishWorkout() {
-    const trackedExercises: TrackedExercise[] = routine.filter((item) => item.kind !== "run").map((item) => ({ name: item.name, sets: item.sets, reps: String(item.reps), weight: item.weight ?? 0, equipment: item.equipment }));
+    const trackedExercises: TrackedExercise[] = routine.filter((item) => item.kind !== "run").map((item) => ({
+      name: item.name,
+      sets: item.sets,
+      reps: String(item.reps),
+      weight: item.weight ?? 0,
+      equipment: item.equipment,
+      setDetails: getExerciseSetDetails(item).map((set) => ({ reps: set.reps, weight: set.weight })),
+    }));
     const sessionType = trackedExercises.length ? "Strength" : "Run";
-    const nextLog: Log = { name: workoutName, type: sessionType, date: localDateKey(), duration: Math.max(1, Math.ceil(elapsed / 60) || workoutMinutes), volume: routine.reduce((sum, item) => sum + (item.weight ?? 0) * item.sets * (Number.parseInt(String(item.reps), 10) || 10), 0), ...(trackedExercises.length ? { exercises: trackedExercises } : {}), ...(sessionType === "Run" ? { distance: runDistance || undefined, pace: runPace || undefined } : {}) };
+    const workoutVolume = routine.reduce((sum, item) => sum + getExerciseSetDetails(item).reduce((setSum, set) => setSum + set.weight * (Number.parseInt(set.reps, 10) || 10), 0), 0);
+    const nextLog: Log = { name: workoutName, type: sessionType, date: localDateKey(), duration: Math.max(1, Math.ceil(elapsed / 60) || workoutMinutes), volume: workoutVolume, ...(trackedExercises.length ? { exercises: trackedExercises } : {}), ...(sessionType === "Run" ? { distance: runDistance || undefined, pace: runPace || undefined } : {}) };
     setLogs((current) => [nextLog, ...current]);
     if (sessionType === "Run") setRunStreak((current) => updateRunStreak(current, runDistance, nextLog.date));
     setWorkoutOpen(false);
     setTimerRunning(false);
     setNotice("Workout saved. Nice work showing up.");
     try {
-      const response = await fetch("/api/workouts", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: nextLog.name, type: sessionType === "Run" ? "running" : "strength", date: nextLog.date, durationMins: nextLog.duration, distanceMiles: runDistance || undefined, paceMinutesPerMile: runPace || undefined, exercises: routine.map((item) => ({ name: item.name, sets: item.sets, reps: item.reps, weightLbs: item.weight ?? 0, restSeconds: item.rest })) }) });
+      const response = await fetch("/api/workouts", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: nextLog.name, type: sessionType === "Run" ? "running" : "strength", date: nextLog.date, durationMins: nextLog.duration, distanceMiles: runDistance || undefined, paceMinutesPerMile: runPace || undefined, exercises: routine.filter((item) => item.kind !== "run").map((item) => ({ name: item.name, sets: item.sets, reps: item.reps, weightLbs: item.weight ?? 0, restSeconds: item.rest, setDetails: getExerciseSetDetails(item).map((set) => ({ reps: set.reps, weightLbs: set.weight })) })) }) });
       if (!response.ok) setNotice("Workout saved on this device. Connect PostgreSQL to sync between devices.");
     } catch { /* Local storage keeps the log available when the database is not configured. */ }
-  }
-  function saveEquipment() {
+  }  function saveEquipment() {
     if (!newEquipment.name.trim()) return;
     setEquipment((current) => [...current, { name: newEquipment.name.trim(), detail: newEquipment.detail.trim() || "Custom equipment", icon: "custom", custom: true }]);
     setNewEquipment({ name: "", detail: "" }); setNotice("Equipment added to your home setup.");
